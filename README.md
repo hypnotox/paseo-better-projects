@@ -21,3 +21,7 @@ npm run check
 ```
 
 `npm run check` runs Biome, TypeScript, Knip and Vitest. `./awf check` validates the documentation and generated workflow files. The first AWF run downloads and verifies the pinned release if it isn't cached.
+
+## License
+
+[GNU Affero General Public License v3.0 only](LICENSE) © Josua Müller.
