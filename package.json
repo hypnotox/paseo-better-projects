@@ -1,0 +1,29 @@
+{
+  "name": "paseo-better-projects",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A Paseo plugin for managing and organizing projects.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "format": "biome check --linter-enabled=false --write",
+    "format:check": "biome check --linter-enabled=false",
+    "lint": "biome lint --error-on-warnings",
+    "deadcode": "knip",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run deadcode && npm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "*",
+    "@getpaseo/plugin": "0.22.4",
+    "@types/node": "22",
+    "@types/semver": "^7",
+    "knip": "*",
+    "semver": "^7",
+    "typescript": "*",
+    "vitest": "*"
+  }
+}
