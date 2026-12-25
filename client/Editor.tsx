@@ -1,8 +1,9 @@
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { normalizeWorkspaceText, prefixWorkspaceTitle } from "paseo-plugin-core";
+import { normalizeWorkspaceText } from "paseo-plugin-core/contracts/better-projects";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { Organization, ProjectOptions } from "../shared/model";
+import { prefixWorkspaceTitle } from "../shared/prefix";
 import { AgentDefaults, PresetEditor } from "./editor/AgentDefaults";
 import { applyPreset, editOrganization, openDraft, type Preset } from "./editor/draft";
 import { Toggle } from "./editor/Toggle";

@@ -1,15 +1,15 @@
 import type { PluginHookRequests, PluginSettings, PluginSettingsState } from "@getpaseo/plugin/server";
 import {
-  isRecord,
   normalizeWorkspaceText,
-  planWorkspacePrefixSync,
+  PLAN_WORKSPACE_PREFIX,
   WORKSPACE_PREFIX_KEY,
   type WorkspacePrefixPlan,
-} from "paseo-plugin-core";
-import type { Adapter } from "paseo-plugin-core/runtime";
-import type { PaseoApi, PaseoWorkspace, PaseoWorkspaceUpdate } from "paseo-plugin-core/sdk";
-import { applyWorkspacePrefixPlan, WorkspaceFeed } from "paseo-plugin-core/workspaces";
+} from "paseo-plugin-core/contracts/better-projects";
+import { type Adapter, invokeOperation } from "paseo-plugin-core/runtime";
+import type { PaseoApi, PaseoWorkspace, PaseoWorkspaceHandle, PaseoWorkspaceUpdate } from "paseo-plugin-core/sdk";
+import { WorkspaceFeed } from "paseo-plugin-core/workspaces";
 import type { Organization, organizationSettings } from "../shared/model";
+import { planWorkspacePrefixSync } from "../shared/prefix";
 
 type OrganizationSettingsState = PluginSettingsState<typeof organizationSettings.schema>;
 type SettingsReader = Pick<PluginSettings<typeof organizationSettings.schema>, "read" | "subscribe">;
@@ -198,15 +198,7 @@ export class WorkspacePrefixCoordinator {
   }
 
   async #plan(paseo: PaseoApi, title: string | null, prefix: string | null, key: string | null): Promise<WorkspacePrefixPlan> {
-    const plan = await this.#adapter.invoke(paseo, "workspace.prefix.plan", { title, prefix, key });
-    if (
-      !isRecord(plan) ||
-      (plan.nextTitle !== undefined && typeof plan.nextTitle !== "string") ||
-      (plan.nextMetadata !== undefined && plan.nextMetadata !== null && typeof plan.nextMetadata !== "string")
-    ) {
-      throw new Error("Invalid workspace prefix plan.");
-    }
-    return plan;
+    return invokeOperation(this.#adapter, paseo, PLAN_WORKSPACE_PREFIX, { title, prefix, key });
   }
 
   async #currentOrg(): Promise<Organization | null> {
@@ -344,4 +336,10 @@ export class WorkspacePrefixCoordinator {
       }
     }
   }
+}
+
+// Keep the old prefix available for recovery until the title write succeeds.
+async function applyWorkspacePrefixPlan(handle: PaseoWorkspaceHandle, plan: WorkspacePrefixPlan): Promise<void> {
+  if (plan.nextTitle !== undefined) await handle.setTitle(plan.nextTitle);
+  if (plan.nextMetadata !== undefined) await handle.setMetadata({ [WORKSPACE_PREFIX_KEY]: plan.nextMetadata });
 }

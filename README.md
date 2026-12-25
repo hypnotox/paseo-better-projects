@@ -21,7 +21,7 @@ For project creation, renaming and deletion, the daemon needs the matching `pase
 
 ## Organize projects
 
-- Choose **AWF adopters** to narrow your search to projects with a readable AWF version. Each host running Better Projects reads `.awf/VERSION` at each registered project root when you open **Projects**. **AWF ?** marks an invalid or unreadable version. Reopen the page to refresh the badges after an upgrade.
+- Install [AWF](https://github.com/hypnotox/paseo-awf) 0.3.0 or later on each host you want to check and allow it in the app. **Projects** shows version badges and an **AWF adopters** filter. Only projects with a confirmed version match. **AWF ?** marks an invalid or unreadable version. Hosts without AWF supply no badges and are skipped by the filter. Reopen the page to refresh versions after an upgrade.
 - Choose **Add project** to register an existing directory by absolute path. Open a project to see recent activity, workspaces, worktrees, agents and requests. Start an agent or worktree from there, or open a terminal in a workspace.
 - Under **Edit → General**, set an icon, color and project key. With key `PBP`, active titled workspaces are prefixed in Paseo as `PBP - Design sidebar`, so both Better Projects and the Default sidebar show the same name. Changing or clearing the key updates existing active titles automatically. Untitled workspaces stay unprefixed until Paseo or a user titles them so auto-titling still runs.
 - To nest a project, drag its handle onto the middle of another project or folder, or choose **Move to…**. Each item has one parent. Move it to **All projects** to put it back at the top level. You can also create virtual folders anywhere in the tree.
@@ -49,7 +49,7 @@ Automatic settings depend on [Paseo's hook and provider capabilities](docs/topic
 
 Use Node.js 22.18+ on a supported LTS line, npm and Bash. The manifest and development SDK target Paseo 0.22.4.
 
-The shared server runtime loads the committed `server/core.mjs` for prefix planning and the Workspace Titles guard. After editing `server/feature.ts` or updating core, run `npm run bundle` and commit the regenerated file.
+The shared server runtime loads the committed `server/core.mjs` for prefix planning and the Workspace Titles guard. After editing `server/feature.ts`, changing `shared/prefix.ts` or updating core, run `npm run bundle` and commit the regenerated file.
 
 ```sh
 npm ci

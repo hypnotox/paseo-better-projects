@@ -25,7 +25,7 @@
     "check": "npm run bundle:check && npm run format:check && npm run lint && npm run typecheck && npm run deadcode && npm test"
   },
   "dependencies": {
-    "paseo-plugin-core": "git+https://github.com/hypnotox/paseo-plugin-core.git#v0.3.0"
+    "paseo-plugin-core": "git+https://github.com/hypnotox/paseo-plugin-core.git#v0.4.0"
   },
   "devDependencies": {
     "@biomejs/biome": "*",

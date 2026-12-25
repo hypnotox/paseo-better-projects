@@ -5,9 +5,8 @@ import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { readAwfVersion } from "paseo-plugin-core/awf";
 import { z } from "zod";
-import type { awfVersionsRpc, createProjectRpc, deleteProjectRpc, gitStatusRpc, renameProjectRpc } from "../shared/rpc";
+import type { createProjectRpc, deleteProjectRpc, gitStatusRpc, renameProjectRpc } from "../shared/rpc";
 
 const execute = promisify(execFile);
 
@@ -22,19 +21,6 @@ async function localProjects(paseo: Directory, serverId: string): Promise<PaseoP
   const { self } = await paseo.hosts.list();
   if (self.serverId !== serverId) throw new Error("Open Better Projects on the project's host.");
   return (await paseo.projects.list()).projects;
-}
-
-export async function awfVersions(paseo: Directory, serverId: string): Promise<RpcOutput<typeof awfVersionsRpc>> {
-  const versions: RpcOutput<typeof awfVersionsRpc> = [];
-  for (const { projectId, projectRootPath } of await localProjects(paseo, serverId)) {
-    try {
-      const version = await readAwfVersion(projectRootPath);
-      if (version !== null) versions.push({ projectId, version });
-    } catch {
-      versions.push({ projectId, version: null });
-    }
-  }
-  return versions;
 }
 
 export async function registeredProject(paseo: Directory, { serverId, projectId }: RpcInput<typeof gitStatusRpc>): Promise<PaseoProject> {

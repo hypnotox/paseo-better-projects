@@ -1,4 +1,4 @@
-import { normalizeWorkspaceText } from "paseo-plugin-core";
+import { normalizeWorkspaceText } from "paseo-plugin-core/contracts/better-projects";
 import type { Defaults, Organization, Profile, ProjectOptions, Template } from "../../shared/model";
 
 type Draft = Pick<Organization, "profiles" | "templates"> & { name: string; options: ProjectOptions };

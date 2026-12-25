@@ -1,13 +1,13 @@
-import type { RpcInput, RpcOutput, SubscriptionEvent } from "@getpaseo/plugin";
+import type { SubscriptionEvent } from "@getpaseo/plugin";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { PROJECT_TREE_KEY, type ProjectTreeDirectory } from "paseo-plugin-core/contracts/better-projects";
 import { type Organization, organizationSettings } from "../shared/model";
-import { awfVersionsRpc, watchTree } from "../shared/rpc";
+import { watchTree } from "../shared/rpc";
 
 // Each host loads its own copy of this module. Only the currently selected
 // installation renders the list, but all installed clients can contribute to it.
 // Keep this directory device-local, without persisting or relaying data to peers.
-export type LoadAwf = (input: RpcInput<typeof awfVersionsRpc>) => Promise<RpcOutput<typeof awfVersionsRpc>>;
-type PeerTree = { org: Organization | undefined; unavailable: boolean; loadAwf: LoadAwf | undefined };
+type PeerTree = { org: Organization | undefined; unavailable: boolean; loadAwf?: unknown };
 
 function directory() {
   const listeners = new Set<() => void>();
@@ -23,7 +23,8 @@ function directory() {
         listeners.delete(listener);
       };
     },
-    register(loadAwf?: LoadAwf) {
+    // Older v1 clients can still exchange their loader when this bundle initializes the directory.
+    register(loadAwf?: unknown) {
       let current: string | undefined;
       let owned: PeerTree | undefined;
       let closed = false;
@@ -52,12 +53,11 @@ function directory() {
     },
   };
 }
-const key = Symbol.for("paseo.better-projects.tree.v1");
-const scope: typeof globalThis & { [key]?: ReturnType<typeof directory> } = globalThis;
-scope[key] ??= directory();
-export const hostDirectory = scope[key];
+const scope: typeof globalThis & { [PROJECT_TREE_KEY]?: ReturnType<typeof directory> } = globalThis;
+scope[PROJECT_TREE_KEY] ??= directory();
+export const hostDirectory = scope[PROJECT_TREE_KEY] satisfies ProjectTreeDirectory;
 export function publishTree(client: PluginClientContext) {
-  const entry = hostDirectory.register((input) => client.rpc(awfVersionsRpc, input));
+  const entry = hostDirectory.register();
   const subscription = client.subscribe(watchTree, {}, ({ serverId, tree }) => entry.update(serverId, tree), { onClosed: entry.close });
   void subscription.ready.catch(entry.close);
   return () => {

@@ -24,7 +24,9 @@ Each installation owns a versioned organization in host settings. Device setting
 
 Connected installations publish their presentation data through a shared, device-local directory. Strip instructions, defaults, templates and profiles at the server subscription boundary. A peer with invalid settings retains its last available tree with a warning. A host without the plugin supplies Paseo's native project data. No organization is written to another daemon.
 
-The Projects screen requests AWF versions separately from the tree when it opens or a host's project roots change. Use that installation's RPC and join by host and project ID. The server resolves roots from its own project list and reads only the version marker through `paseo-plugin-core/awf`. Omit absent markers and return a null version for unreadable ones. Only confirmed versions qualify for the filter, even when a host or folder matches the search. Keep badges, requests and filter state out of the sidebar and settings.
+The Projects screen subscribes to the AWF versions directory independently of the tree. Query each online host through its own AWF provider, even if it lacks Better Projects. Match results to the host, provider and project roots. Ignore late responses after replacement or removal. Keep AWF requests and controls out of the sidebar.
+
+Only confirmed versions qualify for the filter. A missing provider contributes no badges or warnings. A failed request or a null marker version makes the filtered results incomplete. Clear and hide the filter when the last provider disappears.
 
 ## Tree and titles
 
@@ -34,7 +36,7 @@ Order the complete sibling list before hiding rows. Explicit insertion captures 
 
 If a parent project is missing from the host snapshot or hidden in the sidebar, show its visible children in its place. Keep their saved ancestry for defaults and cycle checks. Avoid edge drops that would silently target an invisible parent. Search and AWF filters keep ancestors of matching projects without counting those ancestors as matches.
 
-Better Projects sends only the workspace title, stored prefix and desired project key to `workspace.prefix.plan` in the shared server runtime. Its `workspace.title.set` guard rejects topics that would be empty after stripping the active project prefix. Workspace Titles owns that operation.
+Better Projects owns the prefix planner. The coordinator passes only the workspace title, stored prefix and desired project key to its bundled `workspace.prefix.plan` operation through `invokeOperation`. Its `workspace.title.set` guard rejects topics that would be empty after stripping the active project prefix. Workspace Titles owns that operation.
 
 Keep Paseo writes in the coordinator. Track active, foreground, non-internal workspaces with `WorkspaceFeed` and pause when host settings are invalid. Discard plans when the workspace or settings change while awaiting a response. Use `applyWorkspacePrefixPlan` to write the title before `WORKSPACE_PREFIX_KEY` metadata so retries can recover from partial failure. Untitled workspaces get only metadata to preserve first-prompt auto-titling.
 

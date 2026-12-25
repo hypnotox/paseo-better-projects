@@ -2,10 +2,10 @@ import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { createAdapter } from "paseo-plugin-core/runtime";
 import { openInstructions, resolveCreationConfig, workspaceDefaults } from "./server/hooks";
 import { WorkspacePrefixCoordinator } from "./server/prefix";
-import { awfVersions, changeProject, gitStatus, registeredProject } from "./server/projects";
+import { changeProject, gitStatus, registeredProject } from "./server/projects";
 import type { EffectiveDefaults } from "./shared/defaults";
 import { organizationSettings, sharedTree } from "./shared/model";
-import { awfVersionsRpc, createProjectRpc, deleteProjectRpc, gitStatusRpc, identityRpc, renameProjectRpc, watchTree } from "./shared/rpc";
+import { createProjectRpc, deleteProjectRpc, gitStatusRpc, identityRpc, renameProjectRpc, watchTree } from "./shared/rpc";
 
 // A rejected before hook would block the agent. Keep Paseo's choices when
 // the settings, workspace or provider lookup is unavailable.
@@ -45,10 +45,6 @@ export default createAdapter({ id: "hypnotox-better-projects" }, (server, adapte
   server.handle(identityRpc, async (_input, { paseo }) => {
     startPrefixes(paseo);
     return { serverId: (await paseo.hosts.list()).self.serverId };
-  });
-  server.handle(awfVersionsRpc, ({ serverId }, { paseo }) => {
-    startPrefixes(paseo);
-    return awfVersions(paseo, serverId);
   });
   server.handle(createProjectRpc, (input, { paseo }) => {
     startPrefixes(paseo);

@@ -13,10 +13,12 @@ import {
   useWorkspaces,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
+import type { LoadAwf } from "paseo-plugin-core/contracts/awf";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { deviceSettings, organizationSettings } from "../shared/model";
-import { awfVersionsRpc, identityRpc } from "../shared/rpc";
-import { hostDirectory, type LoadAwf } from "./hosts";
+import { identityRpc } from "../shared/rpc";
+import { awfForHost, type HostVersions, loadVersions } from "./awf";
+import { hostDirectory } from "./hosts";
 import { buildLibrary } from "./library";
 
 // Collection hooks subscribe to membership. Each member subscribes separately
@@ -43,24 +45,18 @@ function Agent({ entity, publish }: ObserverProps<AgentRef, PluginAgentSnapshot>
   usePublish(entity.key, useAgent(entity), publish);
   return null;
 }
-type HostVersions = { serverId: string; versions: ReadonlyMap<string, string | null> | null };
-function AwfVersions({ entity, publish }: ObserverProps<{ serverId: string; load: LoadAwf }, HostVersions>) {
-  const { serverId, load } = entity;
+function AwfVersions({ entity, publish }: ObserverProps<NonNullable<ReturnType<typeof awfForHost>>, HostVersions>) {
+  const { serverId, load, roots } = entity;
   useEffect(() => {
     let active = true;
-    void load({ serverId }).then(
-      (rows) => {
-        if (active) publish(serverId, { serverId, versions: new Map(rows.map(({ projectId, version }) => [projectId, version])) });
-      },
-      () => {
-        if (active) publish(serverId, { serverId, versions: null });
-      },
-    );
+    void loadVersions({ serverId, load, roots }).then((result) => {
+      if (active) publish(serverId, result);
+    });
     return () => {
       active = false;
       publish(serverId, null);
     };
-  }, [serverId, load, publish]);
+  }, [serverId, load, roots, publish]);
   return null;
 }
 function useCollection<T>() {
@@ -82,7 +78,15 @@ function useCollection<T>() {
   return { entries, publish };
 }
 const empty = organizationSettings.schema.parse({});
-export function Data({ children, selectedHost }: { children: (data: DataState) => ReactNode; selectedHost?: string }) {
+export function Data({
+  children,
+  selectedHost,
+  providers,
+}: {
+  children: (data: DataState) => ReactNode;
+  selectedHost?: string;
+  providers?: ReadonlyMap<string, LoadAwf>;
+}) {
   const projects = useProjects();
   const workspaces = useWorkspaces();
   const agents = useAgents({ where: (s) => !s.background });
@@ -90,7 +94,6 @@ export function Data({ children, selectedHost }: { children: (data: DataState) =
   const w = useCollection<PluginWorkspaceSnapshot>();
   const a = useCollection<PluginAgentSnapshot>();
   const awf = useCollection<HostVersions>();
-  const loadLocalAwf = useRpc(awfVersionsRpc);
   const settings = useSettings(organizationSettings);
   const device = useSettings(deviceSettings);
   const hosts = useHosts();
@@ -125,29 +128,21 @@ export function Data({ children, selectedHost }: { children: (data: DataState) =
           const { serverId } = host;
           const peer = peers.get(serverId);
           const own = serverId === local;
-          const loadAwf = selectedHost && host.status === "online" ? (own ? loadLocalAwf : peer?.loadAwf) : undefined;
-          // Undefined while the request is pending, null when the host cannot supply versions.
-          const versions = loadAwf ? awf.entries.find((entry) => entry.serverId === serverId)?.versions : null;
+          const provider = host.status === "online" ? awfForHost(providers, serverId, p.entries, awf.entries) : undefined;
           return {
             host,
             unavailable: !own && !!peer?.unavailable,
-            loadAwf,
-            lib: buildLibrary(serverId, own && org ? org : (peer?.org ?? empty), p.entries, w.entries, a.entries, versions),
+            provider,
+            lib: buildLibrary(serverId, own && org ? org : (peer?.org ?? empty), p.entries, w.entries, a.entries, provider?.versions),
           };
         }),
-    [hosts, peers, local, org, p.entries, w.entries, a.entries, selectedHost, loadLocalAwf, awf.entries],
+    [hosts, peers, local, org, p.entries, w.entries, a.entries, providers, awf.entries],
   );
   return (
     <>
       {/* Only membership and root changes should refresh a host's versions, independent of agent activity. */}
-      {libraries.map(({ lib, loadAwf }) =>
-        loadAwf && lib.projects.length > 0 ? (
-          <AwfVersions
-            key={JSON.stringify([lib.hostId, ...Array.from(lib.lookup.values(), (p) => [p.ref.id, p.rootPath])])}
-            entity={{ serverId: lib.hostId, load: loadAwf }}
-            publish={awf.publish}
-          />
-        ) : null,
+      {libraries.map(({ lib, provider }) =>
+        provider && lib.projects.length > 0 ? <AwfVersions key={lib.hostId} entity={provider} publish={awf.publish} /> : null,
       )}
       {projects.map((entity) => (
         <Project key={entity.key} entity={entity} publish={p.publish} />
@@ -163,7 +158,12 @@ export function Data({ children, selectedHost }: { children: (data: DataState) =
   );
 }
 export interface DataState {
-  libraries: { host: ReturnType<typeof useHosts>[number]; lib: ReturnType<typeof buildLibrary>; unavailable: boolean }[];
+  libraries: {
+    host: ReturnType<typeof useHosts>[number];
+    lib: ReturnType<typeof buildLibrary>;
+    unavailable: boolean;
+    provider: ReturnType<typeof awfForHost>;
+  }[];
   local: string;
   identity: string;
   identityError: string;

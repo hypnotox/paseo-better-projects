@@ -1,9 +1,11 @@
 import type { PluginScreenProps, PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { awfVersionsDirectory } from "paseo-plugin-core/contracts/awf";
+import { useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { useActions } from "./actions";
 import { pendingRequests } from "./attention";
+import { awfFilter } from "./awf";
 import { Detail } from "./Detail";
 import { Data, type DataState } from "./data";
 import { Toggle } from "./editor/Toggle";
@@ -16,8 +18,10 @@ interface SurfaceProps {
   sidebar?: PluginSidebarViewProps;
 }
 export function Projects(props: PluginScreenProps) {
+  const directory = awfVersionsDirectory();
+  const providers = useSyncExternalStore(directory.subscribe, directory.read);
   return (
-    <Data key={props.host.id} selectedHost={props.host.id}>
+    <Data providers={providers} key={props.host.id} selectedHost={props.host.id}>
       {(data) => <Surface data={data} screen={props} />}
     </Data>
   );
@@ -53,22 +57,18 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
   const { colors: c, compact } = useUI();
   const [selected, setSelected] = useState<string[] | null>(null);
   const [query, setQuery] = useState("");
-  const [adoptersOnly, setAdoptersOnly] = useState(false);
+  const [filterRequested, setFilterRequested] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [detail, setDetail] = useState<{ host: string; item: string } | null>(null);
   const [prefs, setPrefs] = useState(false);
   const actions = useActions(data, () => setSelected(null));
   const { device, libraries, local } = data;
+  const { hasAwf, adoptersOnly, loadingAwf, incompleteAwf } = awfFilter(libraries, filterRequested);
+  if (!hasAwf && filterRequested) setFilterRequested(false);
   const source = detail && libraries.find((x) => x.host.serverId === detail.host);
   const editing = source && detail && source.lib.lookup.has(detail.item);
   const search = query.trim().toLowerCase();
   const waiting = pendingRequests(data.workspaces, data.agents);
-  const loadingAwf = adoptersOnly && libraries.some(({ lib }) => lib.projects.length > 0 && lib.awfVersions === undefined);
-  const incompleteAwf =
-    adoptersOnly &&
-    libraries
-      .filter(({ lib }) => lib.projects.some((project) => lib.awfVersions === null || lib.awfVersions?.get(project.id) === null))
-      .map(({ host }) => host.label);
   const matching = libraries
     .map((entry) => ({
       ...entry,
@@ -172,21 +172,23 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
                       />
                       {!!query && <Tool icon="X" label="Clear search" onPress={() => setQuery("")} />}
                     </View>
-                    <Hit
-                      label="AWF adopters"
-                      selected={adoptersOnly}
-                      onPress={() => setAdoptersOnly(!adoptersOnly)}
-                      style={{ minHeight: 40, paddingHorizontal: 10, borderWidth: 1, borderColor: adoptersOnly ? c.accent : c.border }}
-                    >
-                      <Icon
-                        name={adoptersOnly ? "Check" : "ListFilter"}
-                        size={16}
-                        color={adoptersOnly ? c.foreground : c.foregroundMuted}
-                      />
-                      <Label size={13} weight="500">
-                        AWF adopters
-                      </Label>
-                    </Hit>
+                    {hasAwf && (
+                      <Hit
+                        label="AWF adopters"
+                        selected={adoptersOnly}
+                        onPress={() => setFilterRequested(!adoptersOnly)}
+                        style={{ minHeight: 40, paddingHorizontal: 10, borderWidth: 1, borderColor: adoptersOnly ? c.accent : c.border }}
+                      >
+                        <Icon
+                          name={adoptersOnly ? "Check" : "ListFilter"}
+                          size={16}
+                          color={adoptersOnly ? c.foreground : c.foregroundMuted}
+                        />
+                        <Label size={13} weight="500">
+                          AWF adopters
+                        </Label>
+                      </Hit>
+                    )}
                     {main && actions.enabled && (
                       <>
                         <Tool icon="FolderPlus" label="New folder" onPress={() => actions.open({ kind: "folder", item: "" })} />
@@ -239,9 +241,7 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
                   })}
                 </View>
               )}
-              {incompleteAwf && incompleteAwf.length > 0 && (
-                <Notice text={`Some AWF versions are unavailable on ${incompleteAwf.join(", ")}.`} />
-              )}
+              {incompleteAwf.length > 0 && <Notice text={`Some AWF versions are unavailable on ${incompleteAwf.join(", ")}.`} />}
               {loadingAwf && <Label muted>Checking AWF versions…</Label>}
               {!matching.length && !loadingAwf && (
                 <View style={{ paddingVertical: 48, gap: 12, alignItems: "center" }}>
@@ -249,7 +249,7 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
                   <Label weight="600">
                     {adoptersOnly ? "No matching AWF adopters" : search ? "No matching projects" : "No connected hosts"}
                   </Label>
-                  {adoptersOnly && <Button label="Clear AWF filter" onPress={() => setAdoptersOnly(false)} />}
+                  {adoptersOnly && <Button label="Clear AWF filter" onPress={() => setFilterRequested(false)} />}
                   {!!search && <Button label="Clear search" onPress={() => setQuery("")} />}
                 </View>
               )}

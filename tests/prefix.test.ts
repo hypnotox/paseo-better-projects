@@ -1,5 +1,5 @@
 import type { PluginHookRequests, PluginSettingsState } from "@getpaseo/plugin/server";
-import { WORKSPACE_PREFIX_KEY } from "paseo-plugin-core";
+import { WORKSPACE_PREFIX_KEY } from "paseo-plugin-core/contracts/better-projects";
 import type { Adapter } from "paseo-plugin-core/runtime";
 import { type Json, ModuleHost } from "paseo-plugin-core/runtime/modules";
 import type { PaseoApi, PaseoWorkspace, PaseoWorkspaceUpdate } from "paseo-plugin-core/sdk";
@@ -8,6 +8,7 @@ import { id } from "../paseo-plugin.json";
 import feature from "../server/feature";
 import { WorkspacePrefixCoordinator } from "../server/prefix";
 import { type Organization, organizationSettings } from "../shared/model";
+import { planWorkspacePrefixSync, prefixWorkspaceTitle } from "../shared/prefix";
 
 type SettingsState = PluginSettingsState<typeof organizationSettings.schema>;
 
@@ -61,6 +62,7 @@ class FakeHost {
       }
     | undefined;
   failNextTitle = false;
+  failNextMetadata = false;
   asyncEcho = false;
   readSettingsGate: Promise<void> = Promise.resolve();
   onTitleWritten?: ((id: string, title: string | null) => void) | undefined;
@@ -153,6 +155,10 @@ class FakeHost {
             },
             setMetadata: async (patch: Record<string, unknown>) => {
               this.calls.push(["meta", id, patch]);
+              if (this.failNextMetadata) {
+                this.failNextMetadata = false;
+                throw new Error("metadata write failed");
+              }
               const cur = this.workspaces.get(id);
               if (cur) {
                 const nextMeta: Record<string, unknown> = { ...(cur.metadata ?? {}) };
@@ -222,7 +228,7 @@ test("prefix planning discards an outdated response after a rename or archive", 
   });
   await coordinator.start(host.paseo());
   await coordinator.flush();
-  expect(host.adapter.invoke.mock.calls[0]?.slice(1)).toEqual(["workspace.prefix.plan", { title: "First", prefix: null, key: "PBP" }]);
+  expect(host.adapter.invoke.mock.calls[0]?.slice(1, 3)).toEqual(["workspace.prefix.plan", { title: "First", prefix: null, key: "PBP" }]);
   expect(host.calls).toEqual([
     ["title", "w1", "PBP - Latest"],
     ["meta", "w1", { [WORKSPACE_PREFIX_KEY]: "PBP" }],
@@ -509,4 +515,77 @@ test("workspace.create.before tags metadata and prefixes explicit titles without
     expect(await coordinator.prepareCreate(skipped as PluginHookRequests["workspace.create.before"], paseo)).toBeUndefined();
   }
   coordinator.stop();
+});
+
+test("prefixWorkspaceTitle applies a normalized prefix idempotently", () => {
+  expect(prefixWorkspaceTitle("Fix auth", "PBP")).toEqual("PBP - Fix auth");
+  expect(prefixWorkspaceTitle("PBP - Fix auth", "PBP")).toEqual("PBP - Fix auth");
+  expect(prefixWorkspaceTitle("  Fix   auth ", " PBP ")).toEqual("PBP - Fix auth");
+  expect(prefixWorkspaceTitle("Fix auth", "   ")).toEqual("Fix auth");
+});
+
+test("planWorkspacePrefixSync handles untitled, adoption, key change, clear, and degenerate titles", () => {
+  // Untitled: never sets title, only syncs metadata.
+  expect(planWorkspacePrefixSync({ title: null, metadata: {} }, "PBP")).toEqual({ nextMetadata: "PBP" });
+  expect(planWorkspacePrefixSync({ title: null, metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }, "PBP")).toEqual({});
+  expect(planWorkspacePrefixSync({ title: null, metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }, null)).toEqual({ nextMetadata: null });
+  expect(planWorkspacePrefixSync({ title: null, metadata: {} }, null)).toEqual({});
+
+  // First key applied to plain title, and adoption of already-prefixed title.
+  expect(planWorkspacePrefixSync({ title: "Fix auth", metadata: {} }, "PBP")).toEqual({
+    nextTitle: "PBP - Fix auth",
+    nextMetadata: "PBP",
+  });
+  expect(planWorkspacePrefixSync({ title: "PBP - Fix auth", metadata: {} }, "PBP")).toEqual({
+    nextMetadata: "PBP",
+  });
+
+  // Key changed OLD -> NEW strips OLD once and applies NEW.
+  expect(planWorkspacePrefixSync({ title: "PBP - Fix auth", metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }, "BP")).toEqual({
+    nextTitle: "BP - Fix auth",
+    nextMetadata: "BP",
+  });
+
+  // Key cleared removes OLD prefix and clears metadata.
+  expect(planWorkspacePrefixSync({ title: "PBP - Fix auth", metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }, "")).toEqual({
+    nextTitle: "Fix auth",
+    nextMetadata: null,
+  });
+
+  // Degenerate title matching bare separator is neither doubled nor stripped to empty.
+  expect(planWorkspacePrefixSync({ title: "PBP - ", metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }, "PBP")).toEqual({});
+  expect(planWorkspacePrefixSync({ title: "PBP - ", metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }, null)).toEqual({
+    nextMetadata: null,
+  });
+});
+
+test("retries a failed metadata write after a key change without double-prefixing", async () => {
+  const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "BP" } }) });
+  host.putWorkspace(makeWorkspace({ id: "ws", title: "PBP - Fix auth", metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }));
+  host.failNextMetadata = true;
+  const errors: unknown[] = [];
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, (e) => errors.push(e));
+  await coordinator.start(host.paseo());
+  await coordinator.flush();
+  coordinator.stop();
+  expect(errors).toEqual([new Error("metadata write failed")]);
+  expect(host.calls).toEqual([
+    ["title", "ws", "BP - Fix auth"],
+    ["meta", "ws", { [WORKSPACE_PREFIX_KEY]: "BP" }],
+    ["meta", "ws", { [WORKSPACE_PREFIX_KEY]: "BP" }],
+  ]);
+  expect(host.workspaces.get("ws")?.metadata?.[WORKSPACE_PREFIX_KEY]).toBe("BP");
+});
+
+test("a malformed runtime plan never reaches Paseo", async () => {
+  const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
+  host.putWorkspace(makeWorkspace({ id: "ws", title: "First" }));
+  host.adapter.invoke.mockResolvedValueOnce({ nextTitle: "PBP - First", nextMetadata: 42 });
+  const errors: unknown[] = [];
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, (e) => errors.push(e));
+  await coordinator.start(host.paseo());
+  await coordinator.flush();
+  coordinator.stop();
+  expect(errors).toHaveLength(1);
+  expect(host.calls).toEqual([]);
 });
