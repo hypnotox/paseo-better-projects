@@ -23,7 +23,7 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run deadcode && npm test"
   },
   "dependencies": {
-    "paseo-plugin-core": "https://codeload.github.com/hypnotox/paseo-plugin-core/tar.gz/973950c958e14347115f00fdb85d8fa18f835f79"
+    "paseo-plugin-core": "https://codeload.github.com/hypnotox/paseo-plugin-core/tar.gz/refs/tags/v0.2.0"
   },
   "devDependencies": {
     "@biomejs/biome": "*",

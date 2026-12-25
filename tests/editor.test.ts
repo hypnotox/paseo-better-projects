@@ -9,15 +9,14 @@ const org = organizationSettings.schema.parse({
   profiles: { review: { name: "Review", model: "reviewer" } },
 });
 
-test("editing a project keeps its folder and clears blank overrides for inheritance", () => {
+test("editing a project keeps its folder, normalizes its key, and clears blank overrides for inheritance", () => {
   const draft = openDraft(org, "p:web", "Site");
-  draft.options = { ...draft.options, key: " UI ", prefix: true, hidden: true, defaults: { reasoning: " ", prompt: " New instructions " } };
+  draft.options = { ...draft.options, key: " UI  Core ", hidden: true, defaults: { reasoning: " ", prompt: " New instructions " } };
   const edited = editOrganization(org, "p:web", draft);
   expect(edited.projects.web).toEqual({
     parent: "f:team",
     favorite: true,
-    key: "UI",
-    prefix: true,
+    key: "UI Core",
     hidden: true,
     defaults: { prompt: "New instructions" },
   });
@@ -59,7 +58,7 @@ test("key-only edits and cleared overrides produce valid Paseo settings writes",
   const write = settingsRpc(organizationSettings.id).write.input;
   for (const item of ["p:web", "f:team"]) {
     const draft = openDraft(org, item, "Test");
-    draft.options = { key: "PBP", prefix: true, color: undefined, defaults: {} };
+    draft.options = { key: "PBP", color: undefined, defaults: {} };
     const values = editOrganization(org, item, draft);
     expect(() => write.parse({ values, revision: "1" })).not.toThrow();
   }

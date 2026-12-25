@@ -1,5 +1,6 @@
 import type { PluginHookContext, PluginServerContribution } from "@getpaseo/plugin/server";
 import { openInstructions, resolveCreationConfig, workspaceDefaults } from "./server/hooks";
+import { WorkspacePrefixCoordinator } from "./server/prefix";
 import { awfVersions, changeProject, gitStatus, registeredProject } from "./server/projects";
 import type { EffectiveDefaults } from "./shared/defaults";
 import { organizationSettings, sharedTree } from "./shared/model";
@@ -14,7 +15,13 @@ function skipDefaults(): undefined {
 
 const contribute: PluginServerContribution = (server) => {
   const settings = server.registerSettings(organizationSettings);
+  const prefixes = new WorkspacePrefixCoordinator(settings);
+  const startPrefixes = (paseo: PluginHookContext["paseo"]) => {
+    void prefixes.start(paseo).catch((error) => console.warn("Better Projects could not start workspace prefix sync.", error));
+  };
+
   server.handle(watchTree, async (_input, { paseo, push }) => {
+    startPrefixes(paseo);
     const {
       self: { serverId },
     } = await paseo.hosts.list();
@@ -34,12 +41,30 @@ const contribute: PluginServerContribution = (server) => {
       throw error;
     }
   });
-  server.handle(identityRpc, async (_input, { paseo }) => ({ serverId: (await paseo.hosts.list()).self.serverId }));
-  server.handle(awfVersionsRpc, ({ serverId }, { paseo }) => awfVersions(paseo, serverId));
-  server.handle(createProjectRpc, (input, { paseo }) => changeProject(paseo, input));
-  server.handle(renameProjectRpc, (input, { paseo }) => changeProject(paseo, input));
-  server.handle(deleteProjectRpc, (input, { paseo }) => changeProject(paseo, input));
-  server.handle(gitStatusRpc, async (input, { paseo }) => gitStatus(await registeredProject(paseo, input)));
+  server.handle(identityRpc, async (_input, { paseo }) => {
+    startPrefixes(paseo);
+    return { serverId: (await paseo.hosts.list()).self.serverId };
+  });
+  server.handle(awfVersionsRpc, ({ serverId }, { paseo }) => {
+    startPrefixes(paseo);
+    return awfVersions(paseo, serverId);
+  });
+  server.handle(createProjectRpc, (input, { paseo }) => {
+    startPrefixes(paseo);
+    return changeProject(paseo, input);
+  });
+  server.handle(renameProjectRpc, (input, { paseo }) => {
+    startPrefixes(paseo);
+    return changeProject(paseo, input);
+  });
+  server.handle(deleteProjectRpc, (input, { paseo }) => {
+    startPrefixes(paseo);
+    return changeProject(paseo, input);
+  });
+  server.handle(gitStatusRpc, async (input, { paseo }) => {
+    startPrefixes(paseo);
+    return gitStatus(await registeredProject(paseo, input));
+  });
 
   async function defaultsFor(workspaceId: string | null, { paseo }: PluginHookContext): Promise<EffectiveDefaults | undefined> {
     if (!workspaceId) return;
@@ -48,7 +73,19 @@ const contribute: PluginServerContribution = (server) => {
     return workspaceDefaults(state.values, workspaceId, (options) => paseo.workspaces.list(options));
   }
 
+  const stopWorkspaceCreateBefore = server.addHook("workspace.create.before", async ({ request }, { paseo }) => {
+    startPrefixes(paseo);
+    return prefixes.prepareCreate(request, paseo);
+  });
+  const stopWorkspaceCreateAfter = server.addHook("workspace.create.after", async (_payload, { paseo }) => {
+    startPrefixes(paseo);
+  });
+  const stopWorkspaceArchiveAfter = server.addHook("workspace.archive.after", async ({ workspace }, { paseo }) => {
+    startPrefixes(paseo);
+    prefixes.onWorkspaceArchived(workspace.id);
+  });
   const stopCreate = server.addHook("agent.create.before", async ({ request }, context) => {
+    startPrefixes(context.paseo);
     if (request.config.internal) return;
     const defaults = await defaultsFor(request.workspaceId, context).catch(skipDefaults);
     if (!defaults?.provider && !defaults?.model && !defaults?.reasoning) return;
@@ -56,12 +93,25 @@ const contribute: PluginServerContribution = (server) => {
     if (!config) return;
     return { ...request, config };
   });
+  const stopCreateAfter = server.addHook("agent.create.after", async (_payload, { paseo }) => {
+    startPrefixes(paseo);
+  });
   const stopOpen = server.addHook("agent.open.before", async ({ request }, context) => {
+    startPrefixes(context.paseo);
     return openInstructions(request, () => defaultsFor(request.workspaceId, context).catch(skipDefaults));
   });
+  const stopTurnBefore = server.addHook("agent.turn.before", async (_payload, { paseo }) => {
+    startPrefixes(paseo);
+  });
   return () => {
-    stopCreate();
+    stopTurnBefore();
     stopOpen();
+    stopCreateAfter();
+    stopCreate();
+    stopWorkspaceArchiveAfter();
+    stopWorkspaceCreateAfter();
+    stopWorkspaceCreateBefore();
+    prefixes.stop();
   };
 };
 

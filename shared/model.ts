@@ -17,7 +17,6 @@ const folder = ordering.extend({ ...membership, name: z.string().min(1) });
 const project = z.object({
   ...membership,
   key: optionalText,
-  prefix: z.boolean().optional(),
   favorite: z.boolean().optional(),
   hidden: z.boolean().optional(),
   icon: optionalText,
@@ -68,13 +67,6 @@ export const deviceSettings = defineSettings({
     showKeys: z.boolean().default(true),
   }),
 });
-
-export function workspaceName(name: string, options?: ProjectOptions): string {
-  const key = options?.key?.trim();
-  if (!key || !options?.prefix) return name;
-  const prefix = `${key} - `;
-  return name.startsWith(prefix) ? name : prefix + name;
-}
 
 // A sidebar can be provided by a different installation on the same device.
 // Share just its presentation data, never profiles, templates or prompts.

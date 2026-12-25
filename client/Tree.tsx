@@ -2,7 +2,6 @@ import type { PluginAgentSnapshot, PluginWorkspaceSnapshot } from "@getpaseo/plu
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { Icon, ProjectIcon } from "@getpaseo/plugin/client/ui";
 import { View } from "react-native";
-import { workspaceName } from "../shared/model";
 import type { Actions } from "./actions";
 import type { DataState } from "./data";
 import { DragArea, DragRow } from "./drag";
@@ -90,7 +89,7 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
   }
   function workspaceRow(ws: PluginWorkspaceSnapshot) {
     if (!sidebar) return null;
-    const name = workspaceName(ws.name, ws.projectId ? org.projects[ws.projectId] : undefined);
+    const name = ws.name;
     const team = agents.filter((a) => a.workspaceId === ws.id);
     const { expanded, toggle } = disclosure(`w:${ws.id}`, false);
     return (

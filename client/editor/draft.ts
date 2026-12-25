@@ -1,3 +1,4 @@
+import { normalizeWorkspaceText } from "paseo-plugin-core";
 import type { Defaults, Organization, Profile, ProjectOptions, Template } from "../../shared/model";
 
 type Draft = Pick<Organization, "profiles" | "templates"> & { name: string; options: ProjectOptions };
@@ -53,7 +54,8 @@ export function editOrganization(org: Organization, item: string, draft: Draft):
   const project = { ...options };
   delete project.defaults;
   if (Object.keys(defaults).length) project.defaults = defaults;
-  if (project.key?.trim()) project.key = project.key.trim();
+  const key = normalizeWorkspaceText(project.key);
+  if (key) project.key = key;
   else delete project.key;
   if (!project.icon) delete project.icon;
   if (!project.color) delete project.color;

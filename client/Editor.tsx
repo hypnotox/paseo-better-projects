@@ -1,7 +1,8 @@
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
+import { normalizeWorkspaceText, prefixWorkspaceTitle } from "paseo-plugin-core";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { type Organization, type ProjectOptions, workspaceName } from "../shared/model";
+import type { Organization, ProjectOptions } from "../shared/model";
 import { AgentDefaults, PresetEditor } from "./editor/AgentDefaults";
 import { applyPreset, editOrganization, openDraft, type Preset } from "./editor/draft";
 import { Toggle } from "./editor/Toggle";
@@ -175,18 +176,14 @@ function ProjectFields({ options, update }: { options: ProjectOptions; update: (
       borderColor: selected ? colors.foreground : colors.border,
       backgroundColor: colors.surface1,
     }) as const;
-  const key = options.key?.trim();
+  const key = normalizeWorkspaceText(options.key);
   return (
     <>
-      <Toggle
-        label="Prefix workspace names"
-        value={!!key && !!options.prefix}
-        disabled={!key}
-        onChange={(prefix) => update({ prefix })}
-        hint={
-          key ? `In Better Projects only · ${workspaceName("Design sidebar", { key, prefix: true })}` : "Enter a project key to enable."
-        }
-      />
+      <Text style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
+        {key
+          ? `Titled workspaces are prefixed in Paseo as ${prefixWorkspaceTitle("Design sidebar", key)}.`
+          : "Set a project key to prefix titled workspaces in Paseo."}
+      </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18 }}>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 265, gap: 9 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

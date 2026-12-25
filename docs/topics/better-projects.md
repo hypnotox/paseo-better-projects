@@ -30,7 +30,7 @@ The Projects screen requests AWF versions separately from the tree when it opens
 
 Use `p:` and `f:` prefixes to distinguish project and folder references. The empty parent denotes the host root. Order the complete sibling list before hiding rows. Explicit insertion captures the current display order, while a drop into a folder respects its sort. Keep prior manual positions when changing modes. Pinned-first treats favorites and pinned workspaces as pins. Folders aggregate pins and recency from descendants.
 
-Apply `workspaceName` at render time. Never write prefixes to Paseo. Hidden projects stay in the management screen. The sidebar's attention list runs independently of tree visibility.
+Reconcile workspace titles on the server through `paseo-plugin-core` (`WORKSPACE_PREFIX_KEY`) and `paseo-plugin-core/workspaces` (`WorkspaceFeed`, `syncWorkspacePrefix`) instead of rewriting names at client render time. Any project with a non-empty normalized `key` prefixes active, non-background, non-internal titled workspaces in Paseo (`<KEY> - <topic>`) and records the key in workspace metadata so key changes, removals and archive restores survive restarts and other plugins (such as `workspace-titles`) can read and write clean topics. Leave untitled workspaces (`title: null`) untitled so Paseo's first-prompt auto-titling still runs, syncing only their prefix metadata; pause reconciliation whenever host settings are invalid. Write `setTitle` before `setMetadata` so partial failures self-heal on retry. Hidden projects stay in the management screen. The sidebar's attention list runs independently of tree visibility.
 
 ## Agent lifecycle
 
@@ -45,6 +45,6 @@ Use a disposable home and projects. In 0.22.4 the public SDK lists projects. Nat
 
 Check the actual Paseo UI at desktop and compact widths. Compact modals render in a separate portal, so provide the plugin theme inside the modal. Switching between dialog and sheet remounts the form. Keep unsaved values above that boundary and verify a resize while editing a template.
 
-Test a real save with cleared optional fields because the SDK rejects non-JSON values before schema validation. With two connected test hosts, switch the selected installation, verify independent changes and compare prefixed names with the original sidebar.
+Test a real save with cleared optional fields because the SDK rejects non-JSON values before schema validation. With two connected test hosts, switch the selected installation, verify independent changes and confirm prefixed workspace titles match between Better Projects and the Default sidebar.
 
 To check concurrent edits, open the same host in two browser sessions. Start editing a prompt in one and star a project in the other. The first editor should show a conflict warning, keep the draft available to copy and disable Save.

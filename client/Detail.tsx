@@ -3,7 +3,6 @@ import { type PluginScreenProps, usePaseo, useRpc, useTerminals } from "@getpase
 import { Icon, ProjectIcon } from "@getpaseo/plugin/client/ui";
 import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { workspaceName } from "../shared/model";
 import { gitStatusRpc } from "../shared/rpc";
 import type { Actions } from "./actions";
 import { type Agent, groupActivity, needsInput, type Workspace } from "./attention";
@@ -61,7 +60,7 @@ export function Detail({ data, lib, item, actions, navigation }: Props) {
   const activity = projectActivity(lib.hostId, project.ref.id, data.workspaces, data.agents);
   const worktrees = activity.filter(({ workspace }) => workspace.kind === "worktree").length;
   const agentCount = activity.reduce((n, group) => n + group.agents.length, 0);
-  const name = (ws: PluginWorkspaceSnapshot) => workspaceName(ws.name, options);
+  const name = (ws: PluginWorkspaceSnapshot) => ws.name;
   const openWorkspace = (ws: PluginWorkspaceSnapshot) => navigation?.openWorkspace({ workspaceId: ws.id, serverId: ws.hostId });
   const openAgent = (agent: PluginAgentSnapshot) => navigation?.openAgent({ agentId: agent.id, serverId: agent.hostId });
   const pending = activity

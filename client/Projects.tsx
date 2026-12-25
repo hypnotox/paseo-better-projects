@@ -2,7 +2,6 @@ import type { PluginScreenProps, PluginSidebarViewProps } from "@getpaseo/plugin
 import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { View } from "react-native";
-import { workspaceName } from "../shared/model";
 import { useActions } from "./actions";
 import { pendingRequests } from "./attention";
 import { Detail } from "./Detail";
@@ -215,10 +214,7 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
                     const ws = request.workspace;
                     const owner = libraries.find((x) => x.host.serverId === request.hostId);
                     const host = owner?.host;
-                    const options = ws?.projectId ? owner?.lib.org.projects[ws.projectId] : undefined;
-                    const title = request.agent
-                      ? (request.agent.title ?? request.agent.provider)
-                      : workspaceName(request.workspace.name, options);
+                    const title = request.agent ? (request.agent.title ?? request.agent.provider) : request.workspace.name;
                     return (
                       <Hit
                         label={`Open ${title}`}
