@@ -4,6 +4,8 @@ Better Projects adds a searchable **Projects** page and an optional folder tree 
 
 ## Install from source
 
+**Switching from `better-projects`?** Disable the old installation first. Back up `~/.paseo/plugin-settings/better-projects/` if present and copy its contents to `~/.paseo/plugin-settings/hypnotox-better-projects/` before installing. Check your device preferences after the switch.
+
 Use Paseo 0.22.4 or later. From the repository directory on the host you want to manage, run these commands.
 
 ```sh
@@ -11,7 +13,7 @@ npm install
 paseo plugin install "$PWD"
 ```
 
-Allow the plugin in Paseo. Open **Projects** at the top of the sidebar and search by name, key, path or host. After editing the source, run `paseo plugin reload better-projects`.
+Allow the plugin in Paseo. Open **Projects** at the top of the sidebar and search by name, key, path or host. After editing the source, run `paseo plugin reload hypnotox-better-projects`.
 
 For project creation, renaming and deletion, the daemon needs the matching `paseo` CLI on its path or in `PASEO_CLI`. These actions require a verifiable local worker and were tested with 0.22.4. Git status and local branches require Git on the host. The status panel reads the project root and excludes submodule changes.
 
