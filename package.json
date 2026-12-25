@@ -38,5 +38,8 @@
     "typescript": "*",
     "vitest": "*",
     "zod": "4.6.7"
+  },
+  "overrides": {
+    "i18next@26.3.0": "26.3.4"
   }
 }
