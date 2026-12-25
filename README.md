@@ -2,6 +2,8 @@
 
 Better Projects adds a searchable **Projects** page and an optional folder tree to Paseo. Use the tree button beside **Projects** to switch between Better Projects and the Default sidebar on this device. Both views keep your connected hosts accessible.
 
+Part of [paseo-plugins](https://github.com/hypnotox/paseo-plugins), a catalog of published Paseo plugins.
+
 ## Install from source
 
 **Switching from `better-projects`?** Disable the old installation first. Back up `~/.paseo/plugin-settings/better-projects/` if present and copy its contents to `~/.paseo/plugin-settings/hypnotox-better-projects/` before installing. Check your device preferences after the switch.
