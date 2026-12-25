@@ -6,10 +6,10 @@ Better Projects adds a searchable **Projects** page and an optional folder tree 
 
 **Switching from `better-projects`?** Disable the old installation first. Back up `~/.paseo/plugin-settings/better-projects/` if present and copy its contents to `~/.paseo/plugin-settings/hypnotox-better-projects/` before installing. Check your device preferences after the switch.
 
-Use Paseo 0.22.4 or later. From the repository directory on the host you want to manage, run these commands.
+Use Paseo 0.22.4 or later. Both Git and local installs need npm and access to GitHub for the pinned `paseo-plugin-core` package. For Git installs, Paseo runs `npm ci --omit=dev --ignore-scripts`. For a local checkout, run these commands from the repository directory on the host you want to manage.
 
 ```sh
-npm install
+npm ci
 paseo plugin install "$PWD"
 ```
 
@@ -19,6 +19,7 @@ For project creation, renaming and deletion, the daemon needs the matching `pase
 
 ## Organize projects
 
+- Choose **AWF adopters** to narrow your search to projects with a readable AWF version. Each host running Better Projects reads `.awf/VERSION` at each registered project root when you open **Projects**. **AWF ?** marks an invalid or unreadable version. Reopen the page to refresh the badges after an upgrade.
 - Choose **Add project** to register an existing directory by absolute path. Open a project to see recent activity, workspaces, worktrees, agents and requests. Start an agent or worktree from there, or open a terminal in a workspace.
 - Under **Edit → General**, set an icon, color and project key. With key `PBP` and **Prefix workspace names** enabled, `Design sidebar` appears as `PBP - Design sidebar` in Better Projects. Saved titles and the Default sidebar stay unchanged. An existing exact prefix is kept once.
 - Create nested virtual folders with the folder button. Drag by the handle or use **Move to…**. Dropping onto a folder keeps its sort. Dropping between rows captures their order and switches just that destination to manual. **Undo** restores the previous organization. You can also sort by name, recent activity or pins.
@@ -45,7 +46,7 @@ Automatic settings depend on [Paseo's hook and provider capabilities](docs/topic
 Use Node.js 22.18+ on a supported LTS line, npm and Bash. The manifest and development SDK target Paseo 0.22.4.
 
 ```sh
-npm install
+npm ci
 npm run check
 ./awf check
 ```

@@ -1,9 +1,9 @@
 import type { PluginHookContext, PluginServerContribution } from "@getpaseo/plugin/server";
 import { openInstructions, resolveCreationConfig, workspaceDefaults } from "./server/hooks";
-import { changeProject, gitStatus, registeredProject } from "./server/projects";
+import { awfVersions, changeProject, gitStatus, registeredProject } from "./server/projects";
 import type { EffectiveDefaults } from "./shared/defaults";
 import { organizationSettings, sharedTree } from "./shared/model";
-import { createProjectRpc, deleteProjectRpc, gitStatusRpc, identityRpc, renameProjectRpc, watchTree } from "./shared/rpc";
+import { awfVersionsRpc, createProjectRpc, deleteProjectRpc, gitStatusRpc, identityRpc, renameProjectRpc, watchTree } from "./shared/rpc";
 
 // A rejected before hook would block the agent. Keep Paseo's choices when
 // the settings, workspace or provider lookup is unavailable.
@@ -35,6 +35,7 @@ const contribute: PluginServerContribution = (server) => {
     }
   });
   server.handle(identityRpc, async (_input, { paseo }) => ({ serverId: (await paseo.hosts.list()).self.serverId }));
+  server.handle(awfVersionsRpc, ({ serverId }, { paseo }) => awfVersions(paseo, serverId));
   server.handle(createProjectRpc, (input, { paseo }) => changeProject(paseo, input));
   server.handle(renameProjectRpc, (input, { paseo }) => changeProject(paseo, input));
   server.handle(deleteProjectRpc, (input, { paseo }) => changeProject(paseo, input));

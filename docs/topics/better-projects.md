@@ -24,6 +24,8 @@ Each installation owns a versioned organization in host settings. Device setting
 
 Connected installations publish their presentation data through a shared, device-local directory. Strip instructions, defaults, templates and profiles at the server subscription boundary. A peer with invalid settings retains its last available tree with a warning. A host without the plugin supplies Paseo's native project data. No organization is written to another daemon.
 
+The Projects screen requests AWF versions separately from the tree when it opens or a host's project roots change. Use that installation's RPC and join by host and project ID. The server resolves roots from its own project list and reads only the version marker through `paseo-plugin-core/awf`. Omit absent markers and return a null version for unreadable ones. Only confirmed versions qualify for the filter, even when a host or folder matches the search. Keep badges, requests and filter state out of the sidebar and settings.
+
 ## Tree and titles
 
 Use `p:` and `f:` prefixes to distinguish project and folder references. The empty parent denotes the host root. Order the complete sibling list before hiding rows. Explicit insertion captures the current display order, while a drop into a folder respects its sort. Keep prior manual positions when changing modes. Pinned-first treats favorites and pinned workspaces as pins. Folders aggregate pins and recency from descendants.

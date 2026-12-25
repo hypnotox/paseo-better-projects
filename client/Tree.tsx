@@ -48,6 +48,7 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
   const { org, hostId } = lib;
   const local = hostId === data.local;
   const edit = local && actions.enabled;
+  const badgeStyle = { backgroundColor: c.surface2, paddingVertical: 2, paddingHorizontal: 5, borderRadius: 5, flexShrink: 1 };
   const { device } = data;
   const settings = device.status === "ready" ? device : null;
   function disclosure(key: string, fallback: boolean) {
@@ -124,6 +125,8 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
     const p = lib.lookup.get(item);
     const name = lib.name(item);
     const opt = p ? org.projects[p.ref.id] : undefined;
+    const awf = p && !sidebar ? lib.awfVersions?.get(p.ref.id) : undefined;
+    const title = awf === undefined ? name : `${name}, AWF ${awf ?? "version unavailable"}`;
     const isFolder = !p;
     const { expanded, toggle } = disclosure((shortcut ? "favorite:" : "") + item, isFolder);
     const isOpen = expanded || (!!matches && isFolder);
@@ -135,7 +138,7 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
           <Tool label={`Select ${name}`} active={selected} icon={selected ? "SquareCheck" : "Square"} onPress={() => onSelect(item)} />
         )}
         <Hit
-          label={(isFolder || sidebar ? (isOpen ? "Collapse " : "Expand ") : "View ") + name}
+          label={(isFolder || sidebar ? (isOpen ? "Collapse " : "Expand ") : "View ") + title}
           onPress={isFolder || sidebar ? toggle : select ? () => onSelect(item) : () => onOpen(item)}
           selected={selected}
           style={{
@@ -167,18 +170,25 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
             <Icon name={isOpen ? "FolderOpen" : "Folder"} color={c.foregroundMuted} size={sidebar ? 17 : 20} />
           )}
           <View style={{ flex: 1, gap: 3 }}>
-            <View style={{ ...row, gap: 6 }}>
+            <View style={{ ...row, gap: 6, flexWrap: awf === undefined ? "nowrap" : "wrap" }}>
               <Label size={sidebar ? 14 : 15} weight={sidebar && p ? "500" : "600"} lines={1}>
                 {name}
               </Label>
               {opt?.key && showKeys && (
-                <View style={{ backgroundColor: c.surface2, paddingVertical: 2, paddingHorizontal: 5, borderRadius: 5, flexShrink: 1 }}>
+                <View style={badgeStyle}>
                   <Label size={11} weight="600" muted lines={1}>
                     {opt.key}
                   </Label>
                 </View>
               )}
               {opt?.hidden && <Icon name="EyeOff" size={14} color={c.foregroundMuted} />}
+              {awf !== undefined && (
+                <View style={badgeStyle}>
+                  <Label size={11} weight="600" color={awf === null ? c.statusWarning : c.foreground} lines={1}>
+                    AWF {awf ?? "?"}
+                  </Label>
+                </View>
+              )}
             </View>
             {!sidebar && p && !dense && (
               <Label muted size={12} lines={1}>

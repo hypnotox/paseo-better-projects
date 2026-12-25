@@ -11,6 +11,7 @@ export function buildLibrary(
   allProjects: readonly PluginProjectSnapshot[],
   workspaces: readonly WorkspaceActivity[],
   agents: readonly AgentActivity[],
+  awfVersions?: ReadonlyMap<string, string | null> | null,
 ) {
   const stats = new Map<string, { running: number; waiting: number; recent: number; pinned: boolean; count: number }>();
   const { teams } = groupActivity(
@@ -61,8 +62,8 @@ export function buildLibrary(
   function name(item: string) {
     return item ? (lookup.get(item)?.displayName ?? org.folders[item.slice(2)]?.name ?? item) : "All projects";
   }
-  function search(query: string) {
-    if (!query) return null;
+  function search(query: string, adoptersOnly = false) {
+    if (!query && !adoptersOnly) return null;
     const term = query.toLowerCase();
     const items = new Set<string>();
     let count = 0;
@@ -70,19 +71,20 @@ export function buildLibrary(
       const p = lookup.get(item);
       const match = includeAll || name(item).toLowerCase().includes(term);
       if (p) {
+        if (adoptersOnly && !awfVersions?.get(p.ref.id)) return;
         if (!match && !p.rootPath.toLowerCase().includes(term) && !org.projects[p.ref.id]?.key?.toLowerCase().includes(term)) return;
         count++;
       } else {
         const before = items.size;
         for (const child of members(item)) visit(child, match);
-        if (!match && items.size === before) return;
+        if ((!match || adoptersOnly) && items.size === before) return;
       }
       items.add(item);
     }
     for (const item of members("")) visit(item, false);
     return { items, count };
   }
-  return { hostId, org, projects, lookup, name, activity, search, members, hidden };
+  return { hostId, org, projects, lookup, name, activity, search, members, hidden, awfVersions };
 }
 export type Library = ReturnType<typeof buildLibrary>;
 export function visibleItems(lib: Library, parent: string, sidebar: boolean) {

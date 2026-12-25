@@ -23,6 +23,20 @@ test("connected installations share visible organization locally without exposin
   two.close();
 });
 
+test("a peer supplies its own AWF lookup even when project IDs coincide", async () => {
+  const one = hostDirectory.register(async () => [{ projectId: "same", version: "0.70.0" }]);
+  const two = hostDirectory.register(async () => [{ projectId: "same", version: "0.69.0" }]);
+  try {
+    one.update("one", sharedTree.parse({}));
+    two.update("two", null);
+    expect(await hostDirectory.read().get("one")?.loadAwf?.({ serverId: "one" })).toEqual([{ projectId: "same", version: "0.70.0" }]);
+    expect(await hostDirectory.read().get("two")?.loadAwf?.({ serverId: "two" })).toEqual([{ projectId: "same", version: "0.69.0" }]);
+  } finally {
+    one.close();
+    two.close();
+  }
+});
+
 test("a failed peer update preserves its last tree and signals stale presentation until recovery", () => {
   const view = hostDirectory.register();
   const tree = sharedTree.parse({ projects: { hidden: { hidden: true } } });

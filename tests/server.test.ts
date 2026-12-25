@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -7,9 +7,9 @@ import type { PaseoProviderSnapshotResult } from "@getpaseo/client";
 import type { PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import { expect, type TestContext, test, vi } from "vitest";
 import { creationConfig, openInstructions, workspaceDefaults } from "../server/hooks";
-import { changeProject, gitStatus, ownerEndpoint, registeredProject } from "../server/projects";
+import { awfVersions, changeProject, gitStatus, ownerEndpoint, registeredProject } from "../server/projects";
 import { organizationSettings } from "../shared/model";
-import { createProjectRpc, deleteProjectRpc, gitStatusRpc, renameProjectRpc } from "../shared/rpc";
+import { awfVersionsRpc, createProjectRpc, deleteProjectRpc, gitStatusRpc, renameProjectRpc } from "../shared/rpc";
 
 const local = { serverId: "local", projectId: "abc" };
 const project = { projectId: "abc", projectDisplayName: "app", projectRootPath: "/example", projectKind: "git" as const };
@@ -29,6 +29,29 @@ test("a project is resolved by exact ID on this host only", async () => {
   await expect(changeProject(api, { serverId: "local", path: "relative" })).rejects.toThrow(/absolute/);
   await expect(changeProject(api, { ...expected, serverId: "remote", confirm: true })).rejects.toThrow(/host/i);
   await expect(changeProject(api, { ...expected, projectId: "ab", name: "new" })).rejects.toThrow(/project/i);
+});
+
+test("AWF versions come only from registered roots on this host and isolate unreadable markers", async ({ onTestFinished }) => {
+  const root = await mkdtemp(join(tmpdir(), "bp awf "));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, ".awf"));
+  await writeFile(join(root, ".awf", "VERSION"), "0.70.0\n");
+  await mkdir(join(root, "nested"));
+  await mkdir(join(root, "invalid", ".awf"), { recursive: true });
+  await writeFile(join(root, "invalid", ".awf", "VERSION"), "invalid content");
+  const projects = [
+    { ...project, projectId: "invalid", projectRootPath: join(root, "invalid") },
+    { ...project, projectId: "nested", projectRootPath: join(root, "nested") },
+    { ...project, projectRootPath: root },
+  ];
+  const directory = { ...api, projects: { list: async () => ({ requestId: "req", projects }) } };
+  expect(awfVersionsRpc.input.safeParse({ serverId: "local", path: root }).success).toBe(false);
+  await expect(awfVersions(directory, "remote")).rejects.toThrow(/host/i);
+  const versions = awfVersionsRpc.output.parse(await awfVersions(directory, "local"));
+  expect(versions).toEqual([
+    { projectId: "invalid", version: null },
+    { projectId: "abc", version: "0.70.0" },
+  ]);
 });
 
 test("rename and delete require both the name and path shown at confirmation", () => {

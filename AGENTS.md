@@ -12,6 +12,6 @@
 
 At the start of work, run `./awf resolve` for the paths you work on and read every returned topic; load applicable `awf-*` skills (or `./awf docs <page>` when unavailable), including `awf-completion` for every change to tracked files, even small fixes. When authoring under `docs/`, follow `./awf docs knowledge`.
 
-- `npm install` installs development dependencies without a lockfile. `npm run format` applies formatting and import order.
+- Run `npm ci` with Node.js 22.18 or newer. Commit the lockfile with dependency changes so Git installations can install the pinned core package. `npm run format` applies formatting and import order.
 - Before committing, review the full diff, stage the intended files and run `npm run check` and `./awf check`. Both check the working tree. Use Conventional Commits, one concern per commit.
 - Use `./awf render` to refresh generated files after an AWF upgrade. Edit `AGENTS.md`, `CLAUDE.md` and `docs/topics/` directly.

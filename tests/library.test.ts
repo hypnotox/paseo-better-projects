@@ -68,3 +68,20 @@ test("search counts visible project matches, including projects in matching fold
   expect(lib.search("missing")?.count).toBe(0);
   expect(lib.search("")).toBeNull();
 });
+
+test("AWF filtering intersects search and keeps only ancestors of confirmed adopters", () => {
+  const other = { ...project, displayName: "Elsewhere", ref: { ...project.ref, id: "2" }, rootPath: "/other" };
+  const versions = new Map([
+    ["1", "0.70.0"],
+    ["2", null],
+  ]);
+  const lib = buildLibrary("one", org, [project, other], [], [], versions);
+  const matches = { items: new Set(["f:dev", "p:1"]), count: 1 };
+  expect(lib.search("", true)).toEqual(matches);
+  expect(lib.search("dev", true)).toEqual(matches);
+  expect(lib.search("AX", true)).toEqual(matches);
+  expect(lib.search("other", true)?.count).toBe(0);
+  expect(lib.search("other")?.count).toBe(1);
+  const noVersions = buildLibrary("one", org, [project], [], []);
+  expect(noVersions.search("dev", true)?.items.size).toBe(0);
+});

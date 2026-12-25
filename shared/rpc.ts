@@ -10,6 +10,12 @@ const name = z.string().trim().min(1);
 const result = z.object({ projectId: id });
 
 export const identityRpc = defineRpc({ name: "identity", input: z.strictObject({}), output: host });
+export const awfVersionsRpc = defineRpc({
+  name: "projects.awf",
+  input: host,
+  // Missing markers are omitted. A null version means the marker could not be read.
+  output: z.array(z.object({ projectId: id, version: id.nullable() })),
+});
 export const createProjectRpc = defineRpc({
   name: "project.create",
   input: host.extend({ path: z.string().min(1), name: name.optional() }),

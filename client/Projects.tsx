@@ -54,6 +54,7 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
   const { colors: c, compact } = useUI();
   const [selected, setSelected] = useState<string[] | null>(null);
   const [query, setQuery] = useState("");
+  const [adoptersOnly, setAdoptersOnly] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [detail, setDetail] = useState<{ host: string; item: string } | null>(null);
   const [prefs, setPrefs] = useState(false);
@@ -63,10 +64,16 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
   const editing = source && detail && source.lib.lookup.has(detail.item);
   const search = query.trim().toLowerCase();
   const waiting = pendingRequests(data.workspaces, data.agents);
+  const loadingAwf = adoptersOnly && libraries.some(({ lib }) => lib.projects.length > 0 && lib.awfVersions === undefined);
+  const incompleteAwf =
+    adoptersOnly &&
+    libraries
+      .filter(({ lib }) => lib.projects.some((project) => lib.awfVersions === null || lib.awfVersions?.get(project.id) === null))
+      .map(({ host }) => host.label);
   const matching = libraries
     .map((entry) => ({
       ...entry,
-      results: entry.host.label.toLowerCase().includes(search) ? null : entry.lib.search(search),
+      results: entry.lib.search(entry.host.label.toLowerCase().includes(search) ? "" : search, adoptersOnly),
     }))
     .filter(({ results }) => !results || results.items.size > 0);
   const main = libraries.find((x) => x.host.serverId === local);
@@ -142,7 +149,7 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
                       style={{
                         ...row,
                         flex: 1,
-                        minWidth: compact ? 174 : 215,
+                        minWidth: compact ? "100%" : 215,
                         paddingHorizontal: 12,
                         borderRadius: 10,
                         borderWidth: 1,
@@ -166,6 +173,21 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
                       />
                       {!!query && <Tool icon="X" label="Clear search" onPress={() => setQuery("")} />}
                     </View>
+                    <Hit
+                      label="AWF adopters"
+                      selected={adoptersOnly}
+                      onPress={() => setAdoptersOnly(!adoptersOnly)}
+                      style={{ minHeight: 40, paddingHorizontal: 10, borderWidth: 1, borderColor: adoptersOnly ? c.accent : c.border }}
+                    >
+                      <Icon
+                        name={adoptersOnly ? "Check" : "ListFilter"}
+                        size={16}
+                        color={adoptersOnly ? c.foreground : c.foregroundMuted}
+                      />
+                      <Label size={13} weight="500">
+                        AWF adopters
+                      </Label>
+                    </Hit>
                     {main && actions.enabled && (
                       <>
                         <Tool icon="FolderPlus" label="New folder" onPress={() => actions.open({ kind: "folder", item: "" })} />
@@ -221,10 +243,17 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
                   })}
                 </View>
               )}
-              {!matching.length && (
+              {incompleteAwf && incompleteAwf.length > 0 && (
+                <Notice text={`Some AWF versions are unavailable on ${incompleteAwf.join(", ")}.`} />
+              )}
+              {loadingAwf && <Label muted>Checking AWF versions…</Label>}
+              {!matching.length && !loadingAwf && (
                 <View style={{ paddingVertical: 48, gap: 12, alignItems: "center" }}>
                   <Icon name="Search" size={28} color={c.foregroundMuted} />
-                  <Label weight="600">{search ? "No matching projects" : "No connected hosts"}</Label>
+                  <Label weight="600">
+                    {adoptersOnly ? "No matching AWF adopters" : search ? "No matching projects" : "No connected hosts"}
+                  </Label>
+                  {adoptersOnly && <Button label="Clear AWF filter" onPress={() => setAdoptersOnly(false)} />}
                   {!!search && <Button label="Clear search" onPress={() => setQuery("")} />}
                 </View>
               )}

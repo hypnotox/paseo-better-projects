@@ -2,5 +2,6 @@
   "id": "hypnotox-better-projects",
   "name": "Better Projects",
   "description": "Manage and organize projects in Paseo.",
+  "build": [["npm", "ci", "--omit=dev", "--ignore-scripts"]],
   "requirements": { "paseo": ">=0.22.4" }
 }
