@@ -59,6 +59,12 @@ npm run check
 
 `npm run check` verifies the bundle and runs Biome, TypeScript, Knip and Vitest. `./awf check` validates the documentation and generated workflow files. The first AWF run downloads and verifies the pinned release if it isn't cached.
 
+## Releases
+
+Better Projects has its own version. Before 1.0, bump the minor version for features and the patch version for fixes. Use `npm version minor --no-git-tag-version --ignore-scripts` or the corresponding `patch` command, run both checks above, and commit just the version changes.
+
+Push an annotated `vX.Y.Z` tag on that commit with the release notes in its message. After CI passes, the [shared release workflow](https://github.com/hypnotox/paseo-plugin-core#publishing-a-plugin) checks the tag against the package and lockfile versions and publishes the notes on GitHub.
+
 ## License
 
 [GNU Affero General Public License v3.0 only](LICENSE) © Josua Müller.

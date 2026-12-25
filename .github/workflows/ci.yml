@@ -24,3 +24,10 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm ci
       - run: npm run check
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted
+    needs: gate
+    permissions:
+      contents: write
+    uses: hypnotox/paseo-plugin-core/.github/workflows/plugin-release.yml@533d9598b55fea26608c7ff7a8cce314827ff284
