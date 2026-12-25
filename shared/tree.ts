@@ -42,6 +42,14 @@ export function children(org: Organization, projects: readonly TreeProject[], pa
       rows.set(`p:${project.id}`, { name: project.name, recent: project.recent ?? 0, pinned: !!(project.pinned || options?.favorite) });
     }
   }
+  // Keep the position of a missing parent while its registered descendants
+  // are shown in its place. Only real projects can be moved or accept drops.
+  for (const node of [...Object.values(org.projects), ...Object.values(org.folders)]) {
+    const id = node.parent;
+    if (id?.startsWith("p:") && !rows.has(id) && parentOf(org, id) === parent) {
+      rows.set(id, { name: "Unavailable project", recent: 0, pinned: false });
+    }
+  }
   // All siblings must be known before rolling up descendants, including projects
   // registered before their parents.
   if (sort === "recent" || sort === "pinned") {

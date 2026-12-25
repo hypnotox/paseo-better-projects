@@ -36,16 +36,17 @@ export function buildLibrary(
   const lookup = new Map(allProjects.filter((p) => p.hostId === hostId).map((p) => [`p:${p.ref.id}`, p]));
   const projects = Array.from(lookup, ([item, p]) => ({ id: p.ref.id, name: p.displayName, ...stats.get(item) }));
   const parents = new Set([...Object.values(org.folders), ...Object.values(org.projects)].map((node) => node.parent));
-  // Project snapshots arrive independently. Keep the saved tree intact even when
-  // a parent is missing from this host, and surface its children in its place.
-  const missing = [...parents].filter((id): id is string => !!id?.startsWith("p:") && !lookup.has(id));
-  const tree = [...projects, ...missing.map((item) => ({ id: item.slice(2), name: "Unavailable project" }))];
+  // Use stored siblings for placement and promote missing parents' children only for display.
+  function nextSibling(item: string) {
+    const siblings = children(org, projects, parentOf(org, item));
+    return siblings[siblings.indexOf(item) + 1] ?? "";
+  }
   const cache = new Map<string, string[]>();
   function members(parent: string): string[] {
     if (parent && !parents.has(parent)) return [];
     let list = cache.get(parent);
     if (!list) {
-      list = children(org, tree, parent).flatMap((id) => (id.startsWith("p:") && !lookup.has(id) ? members(id) : [id]));
+      list = children(org, projects, parent).flatMap((id) => (id.startsWith("p:") && !lookup.has(id) ? members(id) : [id]));
       cache.set(parent, list);
     }
     return list;
@@ -78,8 +79,14 @@ export function buildLibrary(
     return org.folders[item.slice(2)]?.name ?? item;
   }
   function path(item: string) {
-    const segments = [name(item)];
-    for (let p = parentOf(org, item); p; p = parentOf(org, p)) segments.unshift(name(p));
+    if (!item) return name(item);
+    const segments: string[] = [];
+    for (let id = item; id; id = parentOf(org, id)) {
+      const label = name(id);
+      const project = lookup.get(id);
+      const ambiguous = project && members(parentOf(org, id)).some((other) => other !== id && name(other) === label);
+      segments.unshift(ambiguous ? `${label} (${project.rootPath})` : label);
+    }
     return segments.join(" / ");
   }
   function destinations(items: readonly string[]) {
@@ -121,7 +128,7 @@ export function buildLibrary(
     for (const item of members("")) visit(item, false);
     return { items, count };
   }
-  return { hostId, org, projects, lookup, name, path, destinations, canDrop, activity, search, members, hidden, awfVersions };
+  return { hostId, org, projects, lookup, name, path, destinations, canDrop, nextSibling, activity, search, members, hidden, awfVersions };
 }
 export type Library = ReturnType<typeof buildLibrary>;
 export function visibleItems(lib: Library, parent: string, sidebar: boolean): string[] {

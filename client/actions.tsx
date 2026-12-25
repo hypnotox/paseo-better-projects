@@ -110,8 +110,7 @@ export function useActions(data: DataState, afterChange: () => void) {
       return;
     }
     const parent = parentOf(lib.org, target);
-    const siblings = lib.members(parent);
-    const before = placement === "before" ? target : (siblings[siblings.indexOf(target) + 1] ?? "");
+    const before = placement === "before" ? target : lib.nextSibling(target);
     if (item !== before) relocate([item], parent, before);
   }
   function patch(items: string[], values: ProjectOptions) {

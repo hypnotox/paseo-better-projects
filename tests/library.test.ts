@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { needsInput } from "../client/attention";
 import { buildLibrary, visibleItems } from "../client/library";
 import { organizationSettings } from "../shared/model";
+import { move, setSort } from "../shared/tree";
 
 const project = {
   hostId: "one",
@@ -123,4 +124,27 @@ test("Move to offers registered projects with no settings, omitting the selected
   expect(lib.destinations(["p:1"])).toEqual(["", "f:dev", "p:3"]);
   expect(lib.destinations(["p:3"])).toEqual(["", "f:dev", "p:1", "p:2"]);
   expect(lib.path("p:2")).toBe("Development / Atlas / Child");
+});
+
+test("Move to distinguishes same-named sibling projects by their registered path", () => {
+  const other = { ...project, rootPath: "/other/atlas", ref: { ...project.ref, id: "2" } };
+  const lib = buildLibrary("one", organizationSettings.schema.parse({}), [project, other], [], []);
+  expect(lib.path("p:1")).toContain("/atlas");
+  expect(lib.path("p:2")).toContain("/other/atlas");
+});
+
+test("manual placement keeps a missing parent's position when its children appear beside a drop", () => {
+  const nested = organizationSettings.schema.parse({
+    root: { sort: "manual", order: ["p:a", "p:missing", "p:b", "p:c"] },
+    projects: { missing: {}, d: { parent: "p:missing" } },
+  });
+  const registered = ["a", "b", "c", "d"].map((id) => ({ ...project, displayName: id, ref: { ...project.ref, id } }));
+  const lib = buildLibrary("one", nested, registered, [], []);
+  expect(lib.members("")).toEqual(["p:a", "p:d", "p:b", "p:c"]);
+  const after = lib.nextSibling("p:a");
+  expect(move(nested, lib.projects, "p:c", "", after).root.order).toEqual(["p:a", "p:c", "p:missing", "p:b"]);
+  expect(move(nested, lib.projects, "p:c", "", "p:b").root.order).toEqual(["p:a", "p:missing", "p:c", "p:b"]);
+  expect(move(nested, lib.projects, "p:missing", "p:a")).toBe(nested);
+  const manual = setSort({ ...nested, root: {} }, lib.projects, "", "manual");
+  expect(manual.root.order).toContain("p:missing");
 });
