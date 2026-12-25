@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { changedDefaults } from "../shared/defaults";
 import type { Organization, ProjectOptions, SortMode } from "../shared/model";
 import { createProjectRpc, deleteProjectRpc, renameProjectRpc } from "../shared/rpc";
-import { canMove, move, parentOf, removeFolder, setSort } from "../shared/tree";
+import { addFolder, move, ordering, parentOf, removeFolder, removeProject, setSort } from "../shared/tree";
 import { commitChange, PartialChange } from "./changes";
 import type { DataState } from "./data";
 import { Editor, type EditorState } from "./Editor";
@@ -16,7 +16,7 @@ const sorts: Record<SortMode, string> = { name: "Alphabetical", recent: "Recent 
 type Dialog =
   | { kind: "add" | "folder" | "edit" | "delete" | "menu" | "sort"; item: string }
   | { kind: "move"; items: string[] }
-  | { kind: "warning"; updated: Organization; changed: string[] };
+  | { kind: "warning"; updated: Organization; changed: string[]; parent: string };
 // Paseo replaces the modal subtree on a transition between a sheet and a dialog.
 // Own unsaved values above that boundary for the lifetime of the action.
 type CreateInput = { name: string; path: string };
@@ -98,7 +98,7 @@ export function useActions(data: DataState, afterChange: () => void) {
     }
     const changed = changedDefaults(lib.org, updated);
     if (changed.length) {
-      open({ kind: "warning", updated, changed });
+      open({ kind: "warning", updated, changed, parent });
       return;
     }
     change(updated, before === undefined ? "Moved" : "Manual order saved");
@@ -171,7 +171,7 @@ export function useActions(data: DataState, afterChange: () => void) {
               busy={busy || stale}
               onSubmit={(_, name) => {
                 const key = Date.now().toString(36);
-                submit({ ...org, folders: { ...org.folders, [key]: { name, parent: item } } }, "Folder created");
+                submit(addFolder(org, item, key, name), "Folder created");
               }}
             />
           ),
@@ -186,6 +186,7 @@ export function useActions(data: DataState, afterChange: () => void) {
               state={source.editor}
               onChange={(editor) => setDraft({ ...source, editor })}
               name={name}
+              nameOf={base.name}
               org={org}
               item={item}
               canRename={!!identity}
@@ -210,6 +211,11 @@ export function useActions(data: DataState, afterChange: () => void) {
           ),
         };
       case "delete":
+        if (base.members(item).length)
+          return {
+            title: "Move children first",
+            body: <Label>Move the projects and folders inside {name} elsewhere before deleting it.</Label>,
+          };
         return {
           title: "Delete project?",
           body: (
@@ -227,6 +233,12 @@ export function useActions(data: DataState, afterChange: () => void) {
                   onPress={() =>
                     run(async () => {
                       if (!snapshot) throw new Error("Project not found. Refresh the list.");
+                      let next = removeProject(org, item);
+                      if (next === org) {
+                        const { projects } = await paseo.projects.list();
+                        next = removeProject(org, item, new Set(projects.map((p) => p.projectId)));
+                      }
+                      if (next === org) throw new Error("This project still has children. Reload the list and move them first.");
                       await destroy({
                         serverId: base.hostId,
                         projectId: id,
@@ -234,9 +246,7 @@ export function useActions(data: DataState, afterChange: () => void) {
                         expectedPath: snapshot.rootPath,
                         confirm: true,
                       });
-                      const projects = { ...org.projects };
-                      delete projects[id];
-                      await save({ ...org, projects }, source, undefined, "deleted");
+                      await save(next, source, undefined, "deleted");
                     })
                   }
                 />
@@ -245,7 +255,7 @@ export function useActions(data: DataState, afterChange: () => void) {
           ),
         };
       case "sort": {
-        const current = (item ? org.folders[id] : org.root)?.sort ?? "name";
+        const current = ordering(org, item)?.sort ?? "name";
         return {
           title: `Sort · ${name}`,
           body: (
@@ -282,12 +292,9 @@ export function useActions(data: DataState, afterChange: () => void) {
                     onPress={() => patch([item], { hidden: !opt?.hidden })}
                   />
                 </>
-              ) : (
-                <>
-                  <Action icon="ArrowDownUp" label="Sort folder" onPress={() => open({ kind: "sort", item })} />
-                  <Action icon="FolderPlus" label="New subfolder" onPress={() => open({ kind: "folder", item })} />
-                </>
-              )}
+              ) : null}
+              <Action icon="ArrowDownUp" label={project ? "Sort children" : "Sort folder"} onPress={() => open({ kind: "sort", item })} />
+              <Action icon="FolderPlus" label="New subfolder" onPress={() => open({ kind: "folder", item })} />
               <Action icon="FolderInput" label="Move to…" onPress={() => open({ kind: "move", items: [item] })} />
               {project ? (
                 <Action danger icon="Trash2" label="Delete project…" onPress={() => open({ kind: "delete", item })} />
@@ -316,20 +323,18 @@ export function useActions(data: DataState, afterChange: () => void) {
         };
       }
       case "move": {
-        const destinations = ["", ...Object.keys(org.folders).map((key) => `f:${key}`)].filter((parent) =>
-          d.items.every((id) => canMove(org, id, parent)),
-        );
-        function path(parent: string) {
-          const segments = [base.name(parent)];
-          for (let p = parentOf(org, parent); p; p = parentOf(org, p)) segments.unshift(base.name(p));
-          return segments.join(" / ");
-        }
+        const destinations = base.destinations(d.items);
         return {
           title: "Move to",
           body: (
             <View>
               {destinations.map((parent) => (
-                <Action key={parent} label={path(parent)} icon={parent ? "Folder" : "Layers"} onPress={() => relocate(d.items, parent)} />
+                <Action
+                  key={parent}
+                  label={base.path(parent)}
+                  icon={parent.startsWith("f:") ? "Folder" : "Layers"}
+                  onPress={() => relocate(d.items, parent)}
+                />
               ))}
             </View>
           ),
@@ -340,7 +345,9 @@ export function useActions(data: DataState, afterChange: () => void) {
           title: "Inherited settings will change",
           body: (
             <>
-              <Label>This move changes the effective prompt or agent defaults for {d.changed.map(base.name).join(", ")}.</Label>
+              <Label>
+                Moving to {base.path(d.parent)} changes the effective prompt or agent defaults for {d.changed.map(base.name).join(", ")}.
+              </Label>
               <View style={wrap}>
                 <Button label="Cancel" onPress={close} />
                 <Button label="Move anyway" variant="primary" onPress={() => submit(d.updated, "Moved")} />

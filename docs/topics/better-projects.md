@@ -28,7 +28,11 @@ The Projects screen requests AWF versions separately from the tree when it opens
 
 ## Tree and titles
 
-Use `p:` and `f:` prefixes to distinguish project and folder references. The empty parent denotes the host root. Order the complete sibling list before hiding rows. Explicit insertion captures the current display order, while a drop into a folder respects its sort. Keep prior manual positions when changing modes. Pinned-first treats favorites and pinned workspaces as pins. Folders aggregate pins and recency from descendants.
+Projects (`p:`) and folders (`f:`) can both be parents. An empty parent denotes the host root. Keep the tree acyclic and create a settings entry when a project first becomes a parent, even if it has no other options. The project and folder namespaces are distinct. A move carries the whole branch, including selected descendants. Remove only empty parents.
+
+Order the complete sibling list before hiding rows. Explicit insertion captures the current display order, while a drop inside a row respects its sort. Keep prior manual positions when changing modes. Pinned-first treats favorites and pinned workspaces as pins. Both kinds of parent aggregate pins and recency from descendants. A project's own workspace list and title prefix stay local to it.
+
+If a parent project is missing from the host snapshot or hidden in the sidebar, show its visible children in its place. Keep their saved ancestry for defaults and cycle checks. Avoid edge drops that would silently target an invisible parent. Search and AWF filters keep ancestors of matching projects without counting those ancestors as matches.
 
 Reconcile workspace titles on the server through `paseo-plugin-core` (`WORKSPACE_PREFIX_KEY`) and `paseo-plugin-core/workspaces` (`WorkspaceFeed`, `syncWorkspacePrefix`) instead of rewriting names at client render time. Any project with a non-empty normalized `key` prefixes active, non-background, non-internal titled workspaces in Paseo (`<KEY> - <topic>`) and records the key in workspace metadata so key changes, removals and archive restores survive restarts and other plugins (such as `workspace-titles`) can read and write clean topics. Leave untitled workspaces (`title: null`) untitled so Paseo's first-prompt auto-titling still runs, syncing only their prefix metadata; pause reconciliation whenever host settings are invalid. Write `setTitle` before `setMetadata` so partial failures self-heal on retry. Hidden projects stay in the management screen. The sidebar's attention list runs independently of tree visibility.
 

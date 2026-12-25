@@ -1,4 +1,4 @@
-import type { Defaults, Organization } from "./model";
+import { type Defaults, type Organization, treeNode } from "./model";
 
 export interface DefaultsSource {
   item: string;
@@ -17,8 +17,7 @@ export interface EffectiveDefaults extends Partial<Record<Field, string>> {
 export function resolveDefaults(org: Organization, item: string): EffectiveDefaults {
   const path: { item: string; defaults: Defaults }[] = [];
   while (item) {
-    const key = item.slice(2);
-    const node = item.startsWith("p:") ? org.projects[key] : org.folders[key];
+    const node = treeNode(org, item);
     if (!node) break;
     if (node.defaults) path.push({ item, defaults: node.defaults });
     if (node.defaults?.inherit === false) break;

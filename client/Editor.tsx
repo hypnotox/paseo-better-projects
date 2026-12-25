@@ -28,6 +28,7 @@ type EditorProps = {
   org: Organization;
   item: string;
   name: string;
+  nameOf: (item: string) => string;
   canRename: boolean;
   onSave: (next: Organization, name: string) => void;
   onCancel: () => void;
@@ -35,7 +36,7 @@ type EditorProps = {
   stale: boolean;
 };
 
-export function Editor({ org, item, name, canRename, onSave, onCancel, busy, stale, state, onChange }: EditorProps) {
+export function Editor({ org, item, name, nameOf, canRename, onSave, onCancel, busy, stale, state, onChange }: EditorProps) {
   const { colors, compact } = useUI();
   const form: EditorState = state ?? { draft: openDraft(org, item, name), tab: "General", preset: null };
   const { draft, tab, preset } = form;
@@ -120,6 +121,7 @@ export function Editor({ org, item, name, canRename, onSave, onCancel, busy, sta
           ) : (
             <AgentDefaults
               org={next}
+              nameOf={nameOf}
               item={item}
               value={draft.options.defaults ?? {}}
               onChange={(defaults) => update({ defaults })}
@@ -251,7 +253,7 @@ function ProjectFields({ options, update }: { options: ProjectOptions; update: (
       <View style={{ gap: 12, paddingTop: 15, borderTopColor: colors.border, borderTopWidth: 1 }}>
         <Toggle
           label="Favorite"
-          hint="Show in Favorites even when its folder is collapsed."
+          hint="Show in Favorites even when its parent is collapsed."
           value={!!options.favorite}
           onChange={(favorite) => update({ favorite })}
         />

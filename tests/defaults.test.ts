@@ -40,6 +40,16 @@ test("the nearest setting wins per field and the preview identifies all contribu
   expect(resolveDefaults(org, "f:area").model).toBe("second");
 });
 
+test("a project passes defaults to its subtree and a move warns for descendants that inherit changes", () => {
+  const projects = ["app", "local", "new"].map((id) => ({ id, name: id }));
+  const nested = move(org, projects, ["p:new", "p:local"], "p:app");
+  expect(resolveDefaults(nested, "p:new").sources.model).toEqual({ item: "p:app" });
+  expect(resolveDefaults(nested, "p:new").prompt).toBe(resolveDefaults(org, "p:app").prompt);
+  const moved = move(nested, projects, "p:app", "f:other");
+  expect(changedDefaults(nested, moved).sort()).toEqual(["p:app", "p:new"]);
+  expect(resolveDefaults(moved, "p:local").provider).toBe("local");
+});
+
 test("opt-out at a folder or project cuts off higher defaults but keeps local choices", () => {
   expect(resolveDefaults(org, "p:local")).toEqual({
     provider: "local",

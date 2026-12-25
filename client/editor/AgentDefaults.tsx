@@ -9,6 +9,7 @@ import { Toggle } from "./Toggle";
 
 type Props = {
   org: Organization;
+  nameOf: (item: string) => string;
   item: string;
   value: Defaults;
   onChange: (value: Defaults) => void;
@@ -21,13 +22,13 @@ const fields = [
   ["reasoning", "Reasoning", "e.g. high"],
 ] as const;
 
-export function AgentDefaults({ org, item, value, onChange, onEdit }: Props) {
+export function AgentDefaults({ org, item, nameOf, value, onChange, onEdit }: Props) {
   const { colors } = useUI();
   const update = (patch: Defaults) => onChange({ ...value, ...patch });
   return (
     <>
       <Toggle
-        label="Inherit from parent folders"
+        label="Inherit from parent projects and folders"
         hint="Prompts combine in order. Local values override inherited settings."
         value={value.inherit !== false}
         onChange={(inherit) => update({ inherit })}
@@ -54,7 +55,7 @@ export function AgentDefaults({ org, item, value, onChange, onEdit }: Props) {
         </Text>
         <AgentFields value={value} update={update} />
       </View>
-      <Preview org={org} item={item} />
+      <Preview org={org} item={item} nameOf={nameOf} />
     </>
   );
 }
@@ -187,12 +188,12 @@ export function PresetEditor({
   );
 }
 
-function Preview({ org, item }: Pick<Props, "org" | "item">) {
+function Preview({ org, item: current, nameOf }: Pick<Props, "org" | "item" | "nameOf">) {
   const { colors } = useUI();
-  const resolved = resolveDefaults(org, item);
+  const resolved = resolveDefaults(org, current);
   const muted = { color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 };
   const source = ({ item, profile, template }: DefaultsSource) => {
-    const owner = item.startsWith("p:") ? "This project" : org.folders[item.slice(2)]?.name || "This folder";
+    const owner = item !== current ? nameOf(item) : item.startsWith("p:") ? "This project" : "This folder";
     if (profile) return `${owner} · Profile ${org.profiles[profile]?.name}`;
     if (template) return `${owner} · Template ${org.templates[template]?.name}`;
     return owner;

@@ -65,6 +65,7 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
     .filter((w) => w.hostId === hostId && !w.background)
     .sort((a, b) => (b.lastPromptAt ?? b.createdAt ?? "").localeCompare(a.lastPromptAt ?? a.createdAt ?? ""));
   const agents = data.agents.filter((a) => a.hostId === hostId);
+  const projectBranches = !sidebar && lib.projects.some((project) => lib.members(`p:${project.id}`).length);
   function agentRow(a: PluginAgentSnapshot) {
     if (!sidebar) return null;
     return (
@@ -127,14 +128,28 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
     const awf = p && !sidebar ? lib.awfVersions?.get(p.ref.id) : undefined;
     const title = awf === undefined ? name : `${name}, AWF ${awf ?? "version unavailable"}`;
     const isFolder = !p;
-    const { expanded, toggle } = disclosure((shortcut ? "favorite:" : "") + item, isFolder);
-    const isOpen = expanded || (!!matches && isFolder);
+    const { expanded, toggle } = disclosure((shortcut ? "favorite:" : "") + item, isFolder || !sidebar);
+    const isOpen = expanded || !!matches;
+    const items = shortcut ? [] : visibleItems(lib, item, !!sidebar).filter((id) => !matches || matches.has(id));
+    const nested = p ? workspaces.filter((w) => w.projectId === p.ref.id) : [];
     const stats = lib.activity(item, !!sidebar);
     const selected = select?.includes(item) ?? false;
     const content = (
       <View style={{ ...row, flex: 1, gap: 2 }}>
         {select && p && (
           <Tool label={`Select ${name}`} active={selected} icon={selected ? "SquareCheck" : "Square"} onPress={() => onSelect(item)} />
+        )}
+        {projectBranches && p && (
+          <View style={{ width: compact ? 38 : 32 }}>
+            {items.length > 0 && (
+              <Tool
+                label={`${isOpen ? "Collapse" : "Expand"} children of ${name}`}
+                icon={isOpen ? "ChevronDown" : "ChevronRight"}
+                disabled={!!matches}
+                onPress={toggle}
+              />
+            )}
+          </View>
         )}
         <Hit
           label={(isFolder || sidebar ? (isOpen ? "Collapse " : "Expand ") : "View ") + title}
@@ -196,9 +211,9 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
             )}
           </View>
           <Activity {...stats} />
-          {!sidebar && !compact && p && stats.count > 0 && (
+          {!sidebar && !compact && p && nested.length > 0 && (
             <Label muted size={12}>
-              {stats.count === 1 ? "1 workspace" : `${stats.count} workspaces`}
+              {nested.length === 1 ? "1 workspace" : `${nested.length} workspaces`}
             </Label>
           )}
           {!p && !sidebar && (
@@ -222,54 +237,45 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
         )}
       </View>
     );
-    const nested = p ? workspaces.filter((w) => w.projectId === p.ref.id) : [];
-    const items = isFolder ? visibleItems(lib, item, !!sidebar) : [];
     return (
-      <View key={item} style={{ paddingLeft: Math.min(depth, sidebar ? 3 : 6) * (sidebar ? 10 : 17) }}>
-        <View style={row}>
-          {shortcut ? (
-            content
-          ) : (
-            <DragRow id={item} label={name} folder={isFolder}>
-              {content}
-            </DragRow>
+      <View key={item}>
+        <View style={{ paddingLeft: Math.min(depth, sidebar ? 3 : 6) * (sidebar ? 10 : 17) }}>
+          <View style={row}>
+            {shortcut ? (
+              content
+            ) : (
+              <DragRow id={item} label={name}>
+                {content}
+              </DragRow>
+            )}
+          </View>
+          {isOpen && isFolder && items.length === 0 && (
+            <View style={{ padding: 8, paddingLeft: sidebar ? 26 : 48 }}>
+              <Label muted size={12}>
+                Empty folder
+              </Label>
+            </View>
+          )}
+          {isOpen && sidebar && p && (
+            <View style={{ marginLeft: 19, paddingLeft: 4, borderLeftWidth: 1, borderColor: c.border }}>
+              {nested.map(workspaceRow)}
+              <Hit
+                label={`New workspace in ${name}`}
+                onPress={() => sidebar.navigation.openProject(p.ref)}
+                disabled={!online}
+                style={{ paddingHorizontal: 7 }}
+              >
+                <Icon name="Plus" size={14} color={c.foregroundMuted} />
+                <Label muted size={13}>
+                  New workspace
+                </Label>
+              </Hit>
+            </View>
           )}
         </View>
-        {isOpen && isFolder && items.length === 0 && (
-          <View style={{ padding: 8, paddingLeft: sidebar ? 26 : 48 }}>
-            <Label muted size={12}>
-              Empty folder
-            </Label>
-          </View>
-        )}
-        {isOpen && sidebar && p && (
-          <View style={{ marginLeft: 19, paddingLeft: 4, borderLeftWidth: 1, borderColor: c.border }}>
-            {nested.map(workspaceRow)}
-            <Hit
-              label={`New workspace in ${name}`}
-              onPress={() => sidebar.navigation.openProject(p.ref)}
-              disabled={!online}
-              style={{ paddingHorizontal: 7 }}
-            >
-              <Icon name="Plus" size={14} color={c.foregroundMuted} />
-              <Label muted size={13}>
-                New workspace
-              </Label>
-            </Hit>
-          </View>
-        )}
+        {isOpen && items.map((child) => render(child, depth + 1))}
       </View>
     );
-  }
-  function branch(parent: string, depth: number): React.ReactNode {
-    return visibleItems(lib, parent, !!sidebar)
-      .filter((id) => !matches || matches.has(id))
-      .map((id) => (
-        <View key={id}>
-          {render(id, depth)}
-          {id.startsWith("f:") && (matches || disclosure(id, true).expanded) && branch(id, depth + 1)}
-        </View>
-      ));
   }
   const favorites = lib.projects
     .filter((p) => org.projects[p.id]?.favorite && !org.projects[p.id]?.hidden)
@@ -288,8 +294,12 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
           {favorites.map((p) => render(`p:${p.id}`, 0, true))}
         </View>
       )}
-      <DragArea enabled={edit && !matches && !select} onDrop={actions.drop}>
-        {branch("", 0)}
+      <DragArea
+        enabled={edit && !matches && !select}
+        onDrop={actions.drop}
+        canDrop={(item, target, placement) => lib.canDrop(item, target, placement, !!sidebar)}
+      >
+        {roots.filter((id) => !matches || matches.has(id)).map((id) => render(id, 0))}
       </DragArea>
       {!roots.length && !matches && (
         <View style={{ alignItems: "center", gap: 10, padding: 24 }}>

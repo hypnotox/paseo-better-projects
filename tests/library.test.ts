@@ -85,3 +85,42 @@ test("AWF filtering intersects search and keeps only ancestors of confirmed adop
   const noVersions = buildLibrary("one", org, [project], [], []);
   expect(noVersions.search("dev", true)?.items.size).toBe(0);
 });
+
+test("nested matches keep project ancestors without counting them, even across AWF filters", () => {
+  const child = { ...project, displayName: "Maps", ref: { ...project.ref, id: "2" }, rootPath: "/maps" };
+  const nested = organizationSettings.schema.parse({ projects: { "1": {}, "2": { parent: "p:1", key: "MAP" } } });
+  const lib = buildLibrary("one", nested, [child, project], [ws, { ...ws, id: "w2", projectId: "2" }], [agent], new Map([["2", "1.0"]]));
+  const matches = { items: new Set(["p:1", "p:2"]), count: 1 };
+  expect(lib.search("MAP")).toEqual(matches);
+  expect(lib.search("", true)).toEqual(matches);
+  expect(lib.search("Atlas", true)).toEqual(matches);
+  expect(lib.activity("p:1", false)).toMatchObject({ running: 1, waiting: 1, count: 2 });
+  expect(lib.activity("p:2", false)).toMatchObject({ running: 1, waiting: 0, count: 1 });
+});
+
+test("hidden and missing parents don't strand visible children or change their stored parent", () => {
+  const child = { ...project, displayName: "Child", ref: { ...project.ref, id: "2" } };
+  const nested = organizationSettings.schema.parse({ folders: org.folders, projects: { ...org.projects, "2": { parent: "p:1" } } });
+  const other = { ...project, displayName: "Other", ref: { ...project.ref, id: "new" } };
+  for (const registered of [[project, child], [child]]) {
+    const lib = buildLibrary("one", nested, [...registered, other], [ws, { ...ws, id: "w2", projectId: "2" }], [agent]);
+    expect(visibleItems(lib, "f:dev", true)).toEqual(["p:2"]);
+    expect(visibleItems(lib, "f:dev", false)).toEqual(registered.length === 2 ? ["p:1"] : ["p:2"]);
+    expect(lib.activity("f:dev", true)).toMatchObject({ count: 1, waiting: 0 });
+    expect(lib.search("child")?.count).toBe(1);
+    expect(lib.org.projects["2"]?.parent).toBe("p:1");
+    expect(lib.canDrop("f:dev", "p:2", "inside", true)).toBe(false);
+    expect(lib.canDrop("p:new", "p:2", "before", true)).toBe(false);
+    expect(lib.canDrop("p:new", "p:2", "before", false)).toBe(registered.length === 2);
+  }
+});
+
+test("Move to offers registered projects with no settings, omitting the selected subtree", () => {
+  const child = { ...project, displayName: "Child", ref: { ...project.ref, id: "2" } };
+  const other = { ...project, displayName: "Other", ref: { ...project.ref, id: "3" } };
+  const nested = organizationSettings.schema.parse({ folders: org.folders, projects: { ...org.projects, "2": { parent: "p:1" } } });
+  const lib = buildLibrary("one", nested, [project, child, other], [], []);
+  expect(lib.destinations(["p:1"])).toEqual(["", "f:dev", "p:3"]);
+  expect(lib.destinations(["p:3"])).toEqual(["", "f:dev", "p:1", "p:2"]);
+  expect(lib.path("p:2")).toBe("Development / Atlas / Child");
+});

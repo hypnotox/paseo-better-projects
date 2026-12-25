@@ -14,7 +14,7 @@ const defaults = profile.omit({ name: true }).extend({ inherit: z.boolean().opti
 const ordering = z.object({ sort: z.enum(["name", "recent", "manual", "pinned"]).optional(), order: z.array(z.string()).optional() });
 const membership = { parent: optionalText, defaults: defaults.optional() };
 const folder = ordering.extend({ ...membership, name: z.string().min(1) });
-const project = z.object({
+const project = ordering.extend({
   ...membership,
   key: optionalText,
   favorite: z.boolean().optional(),
@@ -31,6 +31,14 @@ export type SortMode = NonNullable<Ordering["sort"]>;
 export type Folder = z.infer<typeof folder>;
 export type ProjectOptions = z.infer<typeof project>;
 
+type Nodes = { projects: Record<string, ProjectOptions>; folders: Record<string, Folder> };
+
+export function treeNode(org: Nodes, item: string): Folder | ProjectOptions | undefined {
+  const entries = item.startsWith("p:") ? org.projects : item.startsWith("f:") ? org.folders : undefined;
+  const id = item.slice(2);
+  return entries && id && Object.hasOwn(entries, id) ? entries[id] : undefined;
+}
+
 const organization = z
   .object({
     root: ordering.default({}),
@@ -45,15 +53,15 @@ const organization = z
       const path = new Set<string>();
       let id = entry.parent;
       while (id && !checked.has(id)) {
-        const key = id.slice(2);
-        if (!id.startsWith("f:") || !Object.hasOwn(folders, key) || path.has(id)) return false;
+        const node = treeNode({ projects, folders }, id);
+        if (!node || path.has(id)) return false;
         path.add(id);
-        id = folders[key]?.parent;
+        id = node.parent;
       }
       for (const ancestor of path) checked.add(ancestor);
     }
     return true;
-  }, "Folders must form a tree");
+  }, "Projects and folders must form a tree");
 
 export type Organization = z.infer<typeof organization>;
 export const organizationSettings = defineSettings({ id: "organization", scope: "host", version: 1, schema: organization });

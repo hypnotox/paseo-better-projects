@@ -3,11 +3,7 @@ import { createContext, type ReactNode, useCallback, useContext, useRef, useStat
 import { type GestureResponderEvent, type LayoutRectangle, Platform, View } from "react-native";
 import { useUI } from "./ui";
 
-interface Row {
-  id: string;
-  folder: boolean;
-}
-type MeasuredRow = Row & LayoutRectangle;
+type MeasuredRow = { id: string } & LayoutRectangle;
 type Placement = "before" | "after" | "inside";
 type Drop = { target: string; placement: Placement };
 
@@ -28,12 +24,13 @@ export function dropTarget(rows: readonly MeasuredRow[], item: string, x: number
   }
   if (!closest || x < left || x > right || closest.id === item) return null;
   const fraction = (y - closest.y) / closest.height;
-  const inside = closest.folder && fraction >= 0.25 && fraction <= 0.75;
+  const inside = fraction >= 0.25 && fraction <= 0.75;
   return { target: closest.id, placement: inside ? "inside" : fraction < 0.5 ? "before" : "after" };
 }
 
 type DragAreaProps = {
   enabled: boolean;
+  canDrop: (item: string, target: string, placement: Placement) => boolean;
   onDrop: (item: string, target: string, placement: Placement) => void;
   children: ReactNode;
 };
@@ -41,7 +38,7 @@ type DragAreaProps = {
 interface Drag {
   active: string | null;
   drop: Drop | null;
-  register: (id: string, folder: boolean, view: View | null) => void;
+  register: (id: string, view: View | null) => void;
   begin: (item: string) => void;
   move: (event: GestureResponderEvent) => void;
   release: (event: GestureResponderEvent) => void;
@@ -50,13 +47,13 @@ interface Drag {
 
 const DragContext = createContext<Drag | null>(null);
 
-export function DragArea({ enabled, children, onDrop }: DragAreaProps) {
-  const views = useRef(new Map<string, { folder: boolean; view: View }>());
+export function DragArea({ enabled, children, onDrop, canDrop }: DragAreaProps) {
+  const views = useRef(new Map<string, View>());
   const session = useRef<{ item: string; rows: MeasuredRow[] } | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
-  const register = useCallback((id: string, folder: boolean, view: View | null) => {
-    if (view) views.current.set(id, { folder, view });
+  const register = useCallback((id: string, view: View | null) => {
+    if (view) views.current.set(id, view);
     else views.current.delete(id);
   }, []);
 
@@ -65,9 +62,9 @@ export function DragArea({ enabled, children, onDrop }: DragAreaProps) {
     session.current = { item, rows };
     setActive(item);
     // Measure on grant because scrolling and expansion change page coordinates.
-    for (const [id, { folder, view }] of views.current) {
+    for (const [id, view] of views.current) {
       view.measure((_x, _y, width, height, x, y) => {
-        if (width > 0 && height > 0) rows.push({ id, folder, x, y, width, height });
+        if (width > 0 && height > 0) rows.push({ id, x, y, width, height });
       });
     }
   }
@@ -76,7 +73,8 @@ export function DragArea({ enabled, children, onDrop }: DragAreaProps) {
     const drag = session.current;
     if (!drag) return null;
     const { pageX, pageY } = nativeEvent.changedTouches?.[0] ?? nativeEvent;
-    return dropTarget(drag.rows, drag.item, pageX, pageY);
+    const hit = dropTarget(drag.rows, drag.item, pageX, pageY);
+    return hit && canDrop(drag.item, hit.target, hit.placement) ? hit : null;
   }
 
   function move(event: GestureResponderEvent) {
@@ -101,11 +99,11 @@ export function DragArea({ enabled, children, onDrop }: DragAreaProps) {
   return <DragContext.Provider value={drag}>{children}</DragContext.Provider>;
 }
 
-export function DragRow({ id, folder, label, children }: Row & { label: string; children: ReactNode }) {
+export function DragRow({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const drag = useContext(DragContext);
   const { colors, compact } = useUI();
   const register = drag?.register;
-  const ref = useCallback((view: View | null) => register?.(id, folder, view), [register, id, folder]);
+  const ref = useCallback((view: View | null) => register?.(id, view), [register, id]);
   if (!drag) return children;
 
   const active = drag.active === id;

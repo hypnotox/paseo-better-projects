@@ -11,3 +11,15 @@ test("invalid parent cycles and dangling references cannot enter saved trees", (
   for (const folders of [{ a: { name: "A", parent: "f:b" }, b: { name: "B", parent: "f:a" } }, { a: { name: "A", parent: "f:x" } }])
     expect(organizationSettings.schema.safeParse({ folders }).success).toBe(false);
 });
+
+test("projects and folders share one validated tree, including their child ordering", () => {
+  const tree = { projects: { app: { sort: "manual", order: ["f:docs"] } }, folders: { docs: { name: "Docs", parent: "p:app" } } };
+  expect(organizationSettings.schema.parse(tree)).toMatchObject(tree);
+  for (const projects of [
+    { app: { parent: "p:app" } },
+    { app: { parent: "p:missing" } },
+    { app: { parent: "p:web" }, web: { parent: "p:app" } },
+    { app: { parent: "f:docs" } },
+  ])
+    expect(organizationSettings.schema.safeParse({ ...tree, projects }).success).toBe(false);
+});

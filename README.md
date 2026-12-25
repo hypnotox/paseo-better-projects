@@ -24,10 +24,12 @@ For project creation, renaming and deletion, the daemon needs the matching `pase
 - Choose **AWF adopters** to narrow your search to projects with a readable AWF version. Each host running Better Projects reads `.awf/VERSION` at each registered project root when you open **Projects**. **AWF ?** marks an invalid or unreadable version. Reopen the page to refresh the badges after an upgrade.
 - Choose **Add project** to register an existing directory by absolute path. Open a project to see recent activity, workspaces, worktrees, agents and requests. Start an agent or worktree from there, or open a terminal in a workspace.
 - Under **Edit → General**, set an icon, color and project key. With key `PBP`, active titled workspaces are prefixed in Paseo as `PBP - Design sidebar`, so both Better Projects and the Default sidebar show the same name. Changing or clearing the key updates existing active titles automatically. Untitled workspaces stay unprefixed until Paseo or a user titles them so auto-titling still runs.
-- Create nested virtual folders with the folder button. Drag by the handle or use **Move to…**. Dropping onto a folder keeps its sort. Dropping between rows captures their order and switches just that destination to manual. **Undo** restores the previous organization. You can also sort by name, recent activity or pins.
-- Star favorites for access inside collapsed folders. **Select projects** lets you move, hide, show or favorite several at once. Hidden projects stay in the overview and surface in **Needs input** when someone is waiting. The Default sidebar keeps its own list.
+- To nest a project, drag its handle onto the middle of another project or folder, or choose **Move to…**. Each item has one parent. Move it to **All projects** to put it back at the top level. You can also create virtual folders anywhere in the tree.
+- On the Projects page, press a project's name to open its details or its chevron to show its children. In the sidebar, expand the project to see its own workspaces and its children. Moving a parent takes its whole branch with it. **Undo** restores the previous organization.
+- Use **Sort children** on a project or **Sort folder** on a folder to order its contents by name, recent activity, pins or manual position. Dropping onto a row keeps its sort. Dropping at the top or bottom edge inserts a sibling and switches just that destination to manual order.
+- Star favorites for access inside collapsed branches. **Select projects** lets you move, hide, show or favorite several at once. Hiding a parent leaves its visible children in the sidebar. Hidden projects stay in the overview and surface in **Needs input** when someone is waiting. The Default sidebar keeps its own list.
 
-**Deleting a project also deletes its Paseo workspaces and can discard work.** Use **Hide from sidebar** if you only want to reduce clutter. Moving a project between virtual folders never moves files.
+The tree is virtual. Rearranging it never moves files or changes which project owns a workspace. Move children elsewhere before deleting a parent. **Deleting a project also deletes its Paseo workspaces and can discard work.** Use **Hide from sidebar** if you only want to reduce clutter.
 
 ## Hosts and devices
 
@@ -39,7 +41,7 @@ Devices on a host share its organization, favorites, visibility, metadata and ag
 
 Open **Edit → Agent defaults** on a project or folder. Enter provider, model and reasoning IDs supported by your host. Profiles can supply defaults and instructions. Templates supply reusable prompts. Check **Effective defaults** to see where each value comes from. Editing a shared profile or template affects every item using it on that host.
 
-Instructions combine from the outermost folder to the project. The closest explicit setting wins for each other field. Turn off **Inherit from parent folders** to start a new chain. A move that changes effective settings asks for confirmation.
+Instructions combine from the outermost parent down through projects and folders. The closest explicit setting wins for each other field. Turn off **Inherit from parent projects and folders** to start a new chain. A move that changes effective settings asks for confirmation. Each project keeps its own key, icon and color.
 
 Automatic settings depend on [Paseo's hook and provider capabilities](docs/topics/better-projects.md#agent-lifecycle). A configured provider can replace the launch selection. With the same provider, explicit model and reasoning choices take priority. Prompts apply on supported interactive opens and resumes.
 

@@ -1,6 +1,6 @@
 import type { PluginAgentSnapshot, PluginProjectSnapshot, PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import type { Organization } from "../shared/model";
-import { children } from "../shared/tree";
+import { canMove, children, parentOf } from "../shared/tree";
 import { type Agent, groupActivity, needsInput, type Workspace } from "./attention";
 
 type AgentActivity = Agent & Pick<PluginAgentSnapshot, "status" | "lastActivityAt">;
@@ -35,11 +35,17 @@ export function buildLibrary(
   }
   const lookup = new Map(allProjects.filter((p) => p.hostId === hostId).map((p) => [`p:${p.ref.id}`, p]));
   const projects = Array.from(lookup, ([item, p]) => ({ id: p.ref.id, name: p.displayName, ...stats.get(item) }));
+  const parents = new Set([...Object.values(org.folders), ...Object.values(org.projects)].map((node) => node.parent));
+  // Project snapshots arrive independently. Keep the saved tree intact even when
+  // a parent is missing from this host, and surface its children in its place.
+  const missing = [...parents].filter((id): id is string => !!id?.startsWith("p:") && !lookup.has(id));
+  const tree = [...projects, ...missing.map((item) => ({ id: item.slice(2), name: "Unavailable project" }))];
   const cache = new Map<string, string[]>();
-  function members(parent: string) {
+  function members(parent: string): string[] {
+    if (parent && !parents.has(parent)) return [];
     let list = cache.get(parent);
     if (!list) {
-      list = children(org, projects, parent);
+      list = children(org, tree, parent).flatMap((id) => (id.startsWith("p:") && !lookup.has(id) ? members(id) : [id]));
       cache.set(parent, list);
     }
     return list;
@@ -47,20 +53,53 @@ export function buildLibrary(
   function hidden(item: string) {
     return item.startsWith("p:") && !!org.projects[item.slice(2)]?.hidden;
   }
-  function activity(item: string, sidebar: boolean): { running: number; waiting: number; count: number; recent: number } {
-    const empty = { running: 0, waiting: 0, count: 0, recent: 0 };
-    if (item.startsWith("p:")) return sidebar && hidden(item) ? empty : (stats.get(item) ?? empty);
+  type Activity = { running: number; waiting: number; count: number; recent: number };
+  const pageStats = new Map<string, Activity>();
+  const sidebarStats = new Map<string, Activity>();
+  function activity(item: string, sidebar: boolean): Activity {
+    const totals = sidebar ? sidebarStats : pageStats;
+    const cached = totals.get(item);
+    if (cached) return cached;
+    const own = sidebar && hidden(item) ? undefined : stats.get(item);
+    const total = { running: 0, waiting: 0, count: 0, recent: 0, ...own };
     for (const child of members(item)) {
       const childStats = activity(child, sidebar);
-      empty.running += childStats.running;
-      empty.waiting += childStats.waiting;
-      empty.count += childStats.count;
-      empty.recent = Math.max(empty.recent, childStats.recent);
+      total.running += childStats.running;
+      total.waiting += childStats.waiting;
+      total.count += childStats.count;
+      total.recent = Math.max(total.recent, childStats.recent);
     }
-    return empty;
+    totals.set(item, total);
+    return total;
   }
   function name(item: string) {
-    return item ? (lookup.get(item)?.displayName ?? org.folders[item.slice(2)]?.name ?? item) : "All projects";
+    if (!item) return "All projects";
+    if (item.startsWith("p:")) return lookup.get(item)?.displayName ?? "Unavailable project";
+    return org.folders[item.slice(2)]?.name ?? item;
+  }
+  function path(item: string) {
+    const segments = [name(item)];
+    for (let p = parentOf(org, item); p; p = parentOf(org, p)) segments.unshift(name(p));
+    return segments.join(" / ");
+  }
+  function destinations(items: readonly string[]) {
+    const result = [""];
+    function visit(parent: string) {
+      for (const child of members(parent)) {
+        if (!items.every((item) => canMove(org, item, child))) continue;
+        result.push(child);
+        visit(child);
+      }
+    }
+    visit("");
+    return result;
+  }
+  function canDrop(item: string, target: string, placement: "inside" | "before" | "after", sidebar: boolean) {
+    if (placement === "inside") return canMove(org, item, target);
+    const parent = parentOf(org, target);
+    // An edge beside a promoted child mustn't silently move a row under an invisible parent.
+    if (parent.startsWith("p:") && (!lookup.has(parent) || (sidebar && hidden(parent)))) return false;
+    return canMove(org, item, parent);
   }
   function search(query: string, adoptersOnly = false) {
     if (!query && !adoptersOnly) return null;
@@ -69,24 +108,24 @@ export function buildLibrary(
     let count = 0;
     function visit(item: string, includeAll: boolean) {
       const p = lookup.get(item);
-      const match = includeAll || name(item).toLowerCase().includes(term);
-      if (p) {
-        if (adoptersOnly && !awfVersions?.get(p.ref.id)) return;
-        if (!match && !p.rootPath.toLowerCase().includes(term) && !org.projects[p.ref.id]?.key?.toLowerCase().includes(term)) return;
-        count++;
-      } else {
-        const before = items.size;
-        for (const child of members(item)) visit(child, match);
-        if ((!match || adoptersOnly) && items.size === before) return;
-      }
-      items.add(item);
+      const match =
+        includeAll || name(item).toLowerCase().includes(term) || !!(p && org.projects[p.ref.id]?.key?.toLowerCase().includes(term));
+      const before = items.size;
+      for (const child of members(item)) visit(child, match);
+      const own = p
+        ? (match || p.rootPath.toLowerCase().includes(term)) && (!adoptersOnly || !!awfVersions?.get(p.ref.id))
+        : match && !adoptersOnly;
+      if (p && own) count++;
+      if (own || items.size > before) items.add(item);
     }
     for (const item of members("")) visit(item, false);
     return { items, count };
   }
-  return { hostId, org, projects, lookup, name, activity, search, members, hidden, awfVersions };
+  return { hostId, org, projects, lookup, name, path, destinations, canDrop, activity, search, members, hidden, awfVersions };
 }
 export type Library = ReturnType<typeof buildLibrary>;
-export function visibleItems(lib: Library, parent: string, sidebar: boolean) {
-  return lib.members(parent).filter((item) => !sidebar || !lib.hidden(item));
+export function visibleItems(lib: Library, parent: string, sidebar: boolean): string[] {
+  const items = lib.members(parent);
+  if (!sidebar) return items;
+  return items.flatMap((item) => (lib.hidden(item) ? visibleItems(lib, item, true) : [item]));
 }

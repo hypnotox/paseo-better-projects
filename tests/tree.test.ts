@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Organization } from "../shared/model";
-import { canMove, children, move, parentOf, removeFolder, setSort } from "../shared/tree";
+import { type Organization, organizationSettings, sharedTree } from "../shared/model";
+import { addFolder, canMove, children, move, parentOf, removeFolder, removeProject, setSort } from "../shared/tree";
 
 const projects = [
   { id: "a", name: "App10", recent: 10 },
@@ -84,12 +84,37 @@ test("tied display names retain host order and duplicate or stale manual IDs sta
 test("invalid drops are atomic, and dropping on the same position is a no-op", () => {
   expect(canMove(org, "f:outer", "f:inner")).toBe(false);
   expect(canMove(org, "f:inner", "f:inner")).toBe(false);
-  expect(canMove(org, "f:inner", "p:a")).toBe(false);
+  expect(canMove(org, "f:inner", "p:d")).toBe(false);
   expect(canMove(org, "p:a", "f:missing")).toBe(false);
   expect(move(org, projects, ["p:a", "f:outer"], "f:inner")).toBe(org);
   expect(move(org, projects, "p:a", "", "p:d")).toBe(org);
   expect(move(org, projects, "p:a", "", "p:c")).toBe(org);
   expect(move(org, projects, "f:inner", "f:outer")).toBe(org);
+});
+
+test("a project with no settings accepts projects and folders, keeping child order and preventing mixed cycles", () => {
+  const nested = move(org, projects, ["p:b", "f:outer"], "p:a");
+  expect(children(nested, projects, "p:a")).toEqual(["p:b", "f:outer"]);
+  expect(children(nested, projects)).toEqual(["p:a", "p:c", "p:e"]);
+  expect(canMove(nested, "p:a", "p:d")).toBe(false);
+  expect(move(nested, projects, ["p:e", "p:a"], "f:inner")).toBe(nested);
+  expect(move(nested, projects, "p:e", "p:missing")).toBe(nested);
+  const ordered = move(nested, projects, "p:e", "p:a", "f:outer");
+  expect(ordered.projects.a).toMatchObject({ sort: "manual", order: ["p:b", "p:e", "f:outer"] });
+  const moved = move(ordered, projects, ["p:b", "p:a"], "p:c");
+  expect(children(moved, projects, "p:c")).toEqual(["p:a"]);
+  expect(children(moved, projects, "p:a")).toEqual(["p:b", "p:e", "f:outer"]);
+  expect(parentOf(moved, "p:d")).toBe("f:inner");
+  expect(move(moved, projects, "p:b", "").projects.a?.order).toEqual(["p:e", "f:outer"]);
+});
+
+test("a parent's activity includes later and earlier children regardless of registration order", () => {
+  const nested = move(org, projects, ["p:c", "f:outer"], "p:e");
+  for (const sort of ["recent", "pinned"] as const) {
+    const sorted = setSort(nested, projects, "", sort);
+    expect(children(sorted, projects)[0]).toBe("p:e");
+    expect(children(sorted, [...projects].reverse())[0]).toBe("p:e");
+  }
 });
 
 test("only empty folders can be deleted and their manual position is removed", () => {
@@ -108,4 +133,23 @@ test("an externally removed project cannot strand its former folder", () => {
   expect(removed.folders.inner).toBeUndefined();
   expect(removed.projects.d).toBeUndefined();
   expect(removed.projects.b).toEqual(org.projects.b);
+});
+
+test("the first subfolder under an unconfigured project survives settings and shared tree round trips", () => {
+  const nested = addFolder(org, "p:a", "sub", "Sub");
+  const saved = organizationSettings.schema.parse(nested);
+  expect(saved.folders.sub?.parent).toBe("p:a");
+  expect(organizationSettings.schema.parse(sharedTree.parse(saved))).toEqual(saved);
+  expect(removeProject(saved, "p:a")).toBe(saved);
+});
+
+test("removing a project clears its position only when its children have moved out", () => {
+  const nested = move(org, projects, "p:c", "p:d");
+  expect(removeProject(nested, "p:d")).toBe(nested);
+  expect(removeFolder(nested, "f:inner", new Set(["c"]))).toBe(nested);
+  const cleared = move(nested, projects, "p:c", "");
+  const removed = removeProject(cleared, "p:d");
+  expect(removed.folders.inner?.order).toEqual([]);
+  expect(removed.projects.d).toBeUndefined();
+  expect(organizationSettings.schema.parse(removed)).toEqual(removed);
 });
