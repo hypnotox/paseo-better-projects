@@ -44,3 +44,5 @@ Use a disposable home and projects. In 0.22.4 the public SDK lists projects. Nat
 Check the actual Paseo UI at desktop and compact widths. Compact modals render in a separate portal, so provide the plugin theme inside the modal. Switching between dialog and sheet remounts the form. Keep unsaved values above that boundary and verify a resize while editing a template.
 
 Test a real save with cleared optional fields because the SDK rejects non-JSON values before schema validation. With two connected test hosts, switch the selected installation, verify independent changes and compare prefixed names with the original sidebar.
+
+To check concurrent edits, open the same host in two browser sessions. Start editing a prompt in one and star a project in the other. The first editor should show a conflict warning, keep the draft available to copy and disable Save.
