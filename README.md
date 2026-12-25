@@ -49,13 +49,15 @@ Automatic settings depend on [Paseo's hook and provider capabilities](docs/topic
 
 Use Node.js 22.18+ on a supported LTS line, npm and Bash. The manifest and development SDK target Paseo 0.22.4.
 
+The shared server runtime loads the committed `server/core.mjs` for prefix planning and the Workspace Titles guard. After editing `server/feature.ts` or updating core, run `npm run bundle` and commit the regenerated file.
+
 ```sh
 npm ci
 npm run check
 ./awf check
 ```
 
-`npm run check` runs Biome, TypeScript, Knip and Vitest. `./awf check` validates the documentation and generated workflow files. The first AWF run downloads and verifies the pinned release if it isn't cached.
+`npm run check` verifies the bundle and runs Biome, TypeScript, Knip and Vitest. `./awf check` validates the documentation and generated workflow files. The first AWF run downloads and verifies the pinned release if it isn't cached.
 
 ## License
 

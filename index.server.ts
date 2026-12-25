@@ -1,4 +1,5 @@
-import type { PluginHookContext, PluginServerContribution } from "@getpaseo/plugin/server";
+import type { PluginHookContext } from "@getpaseo/plugin/server";
+import { createAdapter } from "paseo-plugin-core/runtime";
 import { openInstructions, resolveCreationConfig, workspaceDefaults } from "./server/hooks";
 import { WorkspacePrefixCoordinator } from "./server/prefix";
 import { awfVersions, changeProject, gitStatus, registeredProject } from "./server/projects";
@@ -13,9 +14,9 @@ function skipDefaults(): undefined {
   return undefined;
 }
 
-const contribute: PluginServerContribution = (server) => {
+export default createAdapter({ id: "hypnotox-better-projects" }, (server, adapter) => {
   const settings = server.registerSettings(organizationSettings);
-  const prefixes = new WorkspacePrefixCoordinator(settings);
+  const prefixes = new WorkspacePrefixCoordinator(settings, adapter);
   const startPrefixes = (paseo: PluginHookContext["paseo"]) => {
     void prefixes.start(paseo).catch((error) => console.warn("Better Projects could not start workspace prefix sync.", error));
   };
@@ -113,6 +114,4 @@ const contribute: PluginServerContribution = (server) => {
     stopWorkspaceCreateBefore();
     prefixes.stop();
   };
-};
-
-export default contribute;
+});

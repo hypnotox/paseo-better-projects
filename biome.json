@@ -1,7 +1,18 @@
 {
   "$schema": "https://biomejs.dev/schemas/latest/schema.json",
   "files": {
-    "includes": ["*.ts", "*.tsx", "*.json", "client/**", "server/**", "shared/**", "tests/**", "!!**/.awf"]
+    "includes": [
+      "*.ts",
+      "*.tsx",
+      "*.json",
+      "client/**",
+      "scripts/**",
+      "server/**",
+      "shared/**",
+      "tests/**",
+      "!!**/.awf",
+      "!!server/core.mjs"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

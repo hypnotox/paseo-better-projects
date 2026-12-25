@@ -1,11 +1,23 @@
 import type { PluginHookRequests, PluginSettingsState } from "@getpaseo/plugin/server";
 import { WORKSPACE_PREFIX_KEY } from "paseo-plugin-core";
+import type { Adapter } from "paseo-plugin-core/runtime";
+import { type Json, ModuleHost } from "paseo-plugin-core/runtime/modules";
 import type { PaseoApi, PaseoWorkspace, PaseoWorkspaceUpdate } from "paseo-plugin-core/sdk";
-import { expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
+import { id } from "../paseo-plugin.json";
+import feature from "../server/feature";
 import { WorkspacePrefixCoordinator } from "../server/prefix";
 import { type Organization, organizationSettings } from "../shared/model";
 
 type SettingsState = PluginSettingsState<typeof organizationSettings.schema>;
+
+const runtime = new ModuleHost();
+beforeAll(async () => {
+  await runtime.start([{ id, feature }]);
+  return () => runtime.close();
+});
+const invoke: Adapter["invoke"] = async (_paseo, operation, input, signal = new AbortController().signal) =>
+  (await runtime.execute(id, operation, input, {}, signal)).value;
 
 function makeOrg(projects: Record<string, { key?: string }>): Organization {
   return organizationSettings.schema.parse({ projects });
@@ -33,6 +45,7 @@ function makeWorkspace(overrides: Partial<PaseoWorkspace> & { id: string }): Pas
 }
 
 class FakeHost {
+  readonly adapter = { invoke: vi.fn(invoke) };
   readonly workspaces = new Map<string, PaseoWorkspace>();
   readonly projects: Array<{ projectId: string; projectRootPath: string }> = [
     { projectId: "prj_1", projectRootPath: "/repo/better-projects" },
@@ -163,6 +176,121 @@ class FakeHost {
   }
 }
 
+test("the next hook retries failed runtime plans once, without retrying failed Paseo writes", async () => {
+  const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
+  host.putWorkspace(makeWorkspace({ id: "retry", title: "First" }));
+  host.putWorkspace(makeWorkspace({ id: "failed-write", title: "Second" }));
+  host.failNextTitle = true;
+  const errors: unknown[] = [];
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, (error) => errors.push(error));
+  const paseo = host.paseo();
+  const changed = new Error("Runtime generation changed during operation");
+  host.adapter.invoke.mockRejectedValueOnce(changed);
+  await coordinator.start(paseo);
+  await coordinator.flush();
+  expect(errors).toContain(changed);
+  expect(host.calls).toEqual([["title", "failed-write", "PBP - Second"]]);
+
+  const denied = new Error("denied");
+  host.adapter.invoke.mockClear().mockRejectedValueOnce(denied);
+  await Promise.all([coordinator.start(paseo), coordinator.start(paseo)]);
+  await coordinator.flush();
+  expect(host.adapter.invoke).toHaveBeenCalledTimes(1);
+  expect(errors).toContain(denied);
+  expect(host.calls).toHaveLength(1);
+
+  await coordinator.start(paseo);
+  await coordinator.flush();
+  expect(host.calls.slice(1)).toEqual([
+    ["title", "retry", "PBP - First"],
+    ["meta", "retry", { [WORKSPACE_PREFIX_KEY]: "PBP" }],
+  ]);
+  host.adapter.invoke.mockClear();
+  await coordinator.start(paseo);
+  await coordinator.flush();
+  expect(host.adapter.invoke).not.toHaveBeenCalled();
+  coordinator.stop();
+});
+
+test("prefix planning discards an outdated response after a rename or archive", async () => {
+  const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
+  host.putWorkspace(makeWorkspace({ id: "w1", title: "First", metadata: { unrelated: "private" } }));
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter);
+  host.adapter.invoke.mockImplementationOnce(async (...args) => {
+    host.updateWorkspace("w1", { title: "Latest" });
+    return invoke(...args);
+  });
+  await coordinator.start(host.paseo());
+  await coordinator.flush();
+  expect(host.adapter.invoke.mock.calls[0]?.slice(1)).toEqual(["workspace.prefix.plan", { title: "First", prefix: null, key: "PBP" }]);
+  expect(host.calls).toEqual([
+    ["title", "w1", "PBP - Latest"],
+    ["meta", "w1", { [WORKSPACE_PREFIX_KEY]: "PBP" }],
+  ]);
+
+  host.adapter.invoke.mockImplementationOnce(async (...args) => {
+    coordinator.onWorkspaceArchived("w1");
+    return invoke(...args);
+  });
+  host.updateWorkspace("w1", { title: "Archived" });
+  await coordinator.flush();
+  expect(host.calls).toHaveLength(2);
+  coordinator.stop();
+});
+
+test.each(["invalid settings", "stop"])("creation discards an in-flight plan after %s", async (event) => {
+  const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "OLD" } }) });
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter);
+  const paseo = host.paseo();
+  await coordinator.start(paseo);
+  host.adapter.invoke.mockImplementationOnce(async (...args) => {
+    if (event === "stop") coordinator.stop();
+    else host.emitSettings({ status: "invalid", revision: "2", error: "corrupt" });
+    return invoke(...args);
+  });
+  const request = {
+    source: { kind: "directory", path: "/repo/better-projects" },
+    title: "Test",
+  } as PluginHookRequests["workspace.create.before"];
+  expect(await coordinator.prepareCreate(request, paseo)).toBeUndefined();
+  expect(host.adapter.invoke).toHaveBeenCalledTimes(1);
+  coordinator.stop();
+});
+
+test("creation keeps the original request when the runtime rejects a plan", async () => {
+  const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
+  const errors: unknown[] = [];
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, (error) => errors.push(error));
+  const denied = new Error("denied");
+  host.adapter.invoke.mockRejectedValueOnce(denied);
+  const request = {
+    source: { kind: "directory", path: "/repo/better-projects" },
+    title: "Topic",
+  } as PluginHookRequests["workspace.create.before"];
+  expect(await coordinator.prepareCreate(request, host.paseo())).toBeUndefined();
+  expect(errors).toEqual([denied]);
+  coordinator.stop();
+});
+
+test("the Better Projects guard stops a transformed title containing only the active prefix", async ({ onTestFinished }) => {
+  const host = new ModuleHost();
+  const execute = vi.fn(() => true);
+  const operation = "workspace.title.set";
+  const transform = vi.fn((input: Json) => input).mockReturnValueOnce({ topic: " PBP   - ", prefix: "PBP" });
+  await host.start([
+    { id, feature },
+    { id: "titles", feature: { operations: { [operation]: { validate() {}, execute } } } },
+    { id: "transform", feature: { hooks: { [operation]: { transform } } } },
+  ]);
+  onTestFinished(() => host.close());
+  const signal = new AbortController().signal;
+  await expect(host.execute("titles", operation, { topic: "Design", prefix: "PBP" }, {}, signal)).rejects.toThrow(`denied by ${id}`);
+  expect(execute).not.toHaveBeenCalled();
+  await host.execute("titles", operation, { topic: "PBP - Design", prefix: "PBP" }, {}, signal);
+  await host.execute("titles", operation, { topic: "PBP - ", prefix: null }, {}, signal);
+  expect(execute).toHaveBeenCalledTimes(2);
+});
+
 test("prefixes active titled workspaces, preserves untitled ones for auto-titling, and skips background/internal/archiving", async () => {
   const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
   host.putWorkspace(makeWorkspace({ id: "titled", title: "Fix sidebar" }));
@@ -172,7 +300,7 @@ test("prefixes active titled workspaces, preserves untitled ones for auto-titlin
   host.putWorkspace(makeWorkspace({ id: "archiving", title: "Archiving", archivingAt: "2026-12-25T00:00:00Z" }));
 
   const errors: unknown[] = [];
-  const coordinator = new WorkspacePrefixCoordinator(host.settings(), (e) => errors.push(e));
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, (e) => errors.push(e));
   await coordinator.start(host.paseo());
   await coordinator.flush();
 
@@ -202,7 +330,7 @@ test("reconciles key changes, key removals, manual renames, and pauses when sett
   const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
   host.putWorkspace(makeWorkspace({ id: "w1", title: "PBP - Design", metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }));
 
-  const coordinator = new WorkspacePrefixCoordinator(host.settings(), () => {});
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, () => {});
   await coordinator.start(host.paseo());
   await coordinator.flush();
   expect(host.calls).toEqual([]);
@@ -239,7 +367,7 @@ test("does not spin when Paseo rejects or echoes a non-converging title, but ret
   host.putWorkspace(makeWorkspace({ id: "w1", title: "Broken" }));
 
   const errors: unknown[] = [];
-  const coordinator = new WorkspacePrefixCoordinator(host.settings(), (e) => errors.push(e));
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, (e) => errors.push(e));
   await coordinator.start(host.paseo());
   await coordinator.flush();
 
@@ -258,7 +386,7 @@ test("stops retrying when Paseo echoes a transformed non-converging title and re
   host.echoTitleTransform = () => "Truncated without prefix";
   host.putWorkspace(makeWorkspace({ id: "w1", title: "Original" }));
 
-  const coordinator = new WorkspacePrefixCoordinator(host.settings(), () => {});
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, () => {});
   await coordinator.start(host.paseo());
   await coordinator.flush();
 
@@ -277,7 +405,7 @@ test("clears attempted guard on async echoes and preserves concurrent user renam
   host.asyncEcho = true;
   host.putWorkspace(makeWorkspace({ id: "w1", title: "PBP - Fix auth", metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }));
 
-  const coordinator = new WorkspacePrefixCoordinator(host.settings(), () => {});
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, () => {});
   await coordinator.start(host.paseo());
   await coordinator.flush();
 
@@ -313,7 +441,7 @@ test("recovers cleanly after a workspace feed disconnect without letting stale s
   });
   host.putWorkspace(makeWorkspace({ id: "w1", title: "Alpha" }));
   const errors: unknown[] = [];
-  const coordinator = new WorkspacePrefixCoordinator(host.settings(), (e) => errors.push(e));
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, (e) => errors.push(e));
   const paseo = host.paseo();
   const starting = coordinator.start(paseo);
   // Newer revision arrives via subscribe before the initial settings.read() finishes.
@@ -340,7 +468,7 @@ test("bounds oscillating external renames at MAX_SYNC_PASSES and reports non-con
   host.putWorkspace(makeWorkspace({ id: "w1", title: "Oscillate 0" }));
 
   const errors: unknown[] = [];
-  const coordinator = new WorkspacePrefixCoordinator(host.settings(), (e) => errors.push(e));
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, (e) => errors.push(e));
   await coordinator.start(host.paseo());
   await coordinator.flush();
 
@@ -351,7 +479,7 @@ test("bounds oscillating external renames at MAX_SYNC_PASSES and reports non-con
 
 test("workspace.create.before tags metadata and prefixes explicit titles without touching untitled or background requests", async () => {
   const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
-  const coordinator = new WorkspacePrefixCoordinator(host.settings(), () => {});
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter, () => {});
   const paseo = host.paseo();
 
   // Directory creation by path resolves projectRootPath, tags metadata, leaves untitled title omitted.

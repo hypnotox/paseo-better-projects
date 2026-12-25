@@ -1,7 +1,14 @@
 import type { PluginHookRequests, PluginSettings, PluginSettingsState } from "@getpaseo/plugin/server";
-import { normalizeWorkspaceText, planWorkspacePrefixSync, prefixWorkspaceTitle, WORKSPACE_PREFIX_KEY } from "paseo-plugin-core";
+import {
+  isRecord,
+  normalizeWorkspaceText,
+  planWorkspacePrefixSync,
+  WORKSPACE_PREFIX_KEY,
+  type WorkspacePrefixPlan,
+} from "paseo-plugin-core";
+import type { Adapter } from "paseo-plugin-core/runtime";
 import type { PaseoApi, PaseoWorkspace, PaseoWorkspaceUpdate } from "paseo-plugin-core/sdk";
-import { syncWorkspacePrefix, WorkspaceFeed } from "paseo-plugin-core/workspaces";
+import { applyWorkspacePrefixPlan, WorkspaceFeed } from "paseo-plugin-core/workspaces";
 import type { Organization, organizationSettings } from "../shared/model";
 
 type OrganizationSettingsState = PluginSettingsState<typeof organizationSettings.schema>;
@@ -44,10 +51,12 @@ function sameTrackedWorkspace(a: TrackedWorkspace | undefined, b: TrackedWorkspa
  */
 export class WorkspacePrefixCoordinator {
   readonly #settings: SettingsReader;
+  readonly #adapter: Pick<Adapter, "invoke">;
   readonly #report: (error: unknown) => void;
   readonly #workspaces = new Map<string, TrackedWorkspace>();
   readonly #inFlight = new Map<string, Promise<void>>();
   readonly #dirty = new Set<string>();
+  readonly #failedPlans = new Set<string>();
   readonly #attempted = new Map<string, Set<string>>();
   readonly #feed: WorkspaceFeed;
   #paseo: PaseoApi | undefined;
@@ -59,13 +68,19 @@ export class WorkspacePrefixCoordinator {
   #starting: Promise<void> | undefined;
   #stopped = false;
 
-  constructor(settings: SettingsReader, report: (error: unknown) => void = (error) => console.warn("Better Projects prefix sync:", error)) {
+  constructor(
+    settings: SettingsReader,
+    adapter: Pick<Adapter, "invoke">,
+    report: (error: unknown) => void = (error) => console.warn("Better Projects prefix sync:", error),
+  ) {
     this.#settings = settings;
+    this.#adapter = adapter;
     this.#report = report;
     this.#feed = new WorkspaceFeed([(update) => this.#onWorkspaceUpdate(update)], {
       reset: () => {
         this.#feedReady = false;
         this.#workspaces.clear();
+        this.#failedPlans.clear();
         this.#attempted.clear();
       },
       publish: () => {
@@ -86,7 +101,11 @@ export class WorkspacePrefixCoordinator {
     if (this.#stopped) return Promise.resolve();
     this.#paseo = paseo;
     if (this.#starting) return this.#starting;
-    if (this.#feedReady && this.#unsubSettings && this.#settingsLoaded) return Promise.resolve();
+    if (this.#feedReady && this.#unsubSettings && this.#settingsLoaded) {
+      // Re-enter the runtime on the next hook, never spin or replay a failed Paseo write.
+      for (const id of this.#failedPlans) this.#schedule(id);
+      return Promise.resolve();
+    }
     const run = this.#start(paseo).finally(() => {
       if (this.#starting === run) this.#starting = undefined;
     });
@@ -127,13 +146,19 @@ export class WorkspacePrefixCoordinator {
     this.#feed.stop();
     this.#workspaces.clear();
     this.#dirty.clear();
+    this.#failedPlans.clear();
     this.#attempted.clear();
   }
 
   onWorkspaceArchived(workspaceId: string): void {
     this.#feed.invalidate(workspaceId);
+    this.#forgetWorkspace(workspaceId);
+  }
+
+  #forgetWorkspace(workspaceId: string): void {
     this.#workspaces.delete(workspaceId);
     this.#dirty.delete(workspaceId);
+    this.#failedPlans.delete(workspaceId);
     this.#attempted.delete(workspaceId);
   }
 
@@ -153,6 +178,7 @@ export class WorkspacePrefixCoordinator {
       if (request.background || request.internal || request.agent?.background || request.agent?.internal) return undefined;
       if (request.callerAgentId && request.background === undefined) return undefined;
       if (request.agent?.callerAgentId && request.background === undefined && request.agent.background === undefined) return undefined;
+      const settingsSeq = this.#settingsSeq;
       const org = await this.#currentOrg();
       if (!org) return undefined;
       const projectId = await this.#resolveCreateProjectId(request, paseo);
@@ -160,16 +186,27 @@ export class WorkspacePrefixCoordinator {
       const key = normalizeWorkspaceText(org.projects[projectId]?.key);
       if (!key) return undefined;
 
-      const metadata = { ...request.metadata, [WORKSPACE_PREFIX_KEY]: key };
       const title = normalizeWorkspaceText(request.title);
-      if (title !== null) {
-        return { ...request, title: prefixWorkspaceTitle(title, key), metadata };
-      }
-      return { ...request, metadata };
+      const plan = await this.#plan(paseo, title, null, key);
+      if (this.#stopped || this.#settingsSeq !== settingsSeq || !plan.nextMetadata) return;
+      const metadata = { ...request.metadata, [WORKSPACE_PREFIX_KEY]: plan.nextMetadata };
+      return title === null ? { ...request, metadata } : { ...request, title: plan.nextTitle ?? title, metadata };
     } catch (error) {
       this.#report(error);
       return undefined;
     }
+  }
+
+  async #plan(paseo: PaseoApi, title: string | null, prefix: string | null, key: string | null): Promise<WorkspacePrefixPlan> {
+    const plan = await this.#adapter.invoke(paseo, "workspace.prefix.plan", { title, prefix, key });
+    if (
+      !isRecord(plan) ||
+      (plan.nextTitle !== undefined && typeof plan.nextTitle !== "string") ||
+      (plan.nextMetadata !== undefined && plan.nextMetadata !== null && typeof plan.nextMetadata !== "string")
+    ) {
+      throw new Error("Invalid workspace prefix plan.");
+    }
+    return plan;
   }
 
   async #currentOrg(): Promise<Organization | null> {
@@ -203,22 +240,19 @@ export class WorkspacePrefixCoordinator {
   #onWorkspaceUpdate(update: PaseoWorkspaceUpdate): void {
     if (this.#stopped) return;
     if (update.kind === "remove") {
-      this.#workspaces.delete(update.id);
-      this.#dirty.delete(update.id);
-      this.#attempted.delete(update.id);
+      this.#forgetWorkspace(update.id);
       return;
     }
     const tracked = toTrackedWorkspace(update.workspace);
     if (!tracked) {
-      this.#workspaces.delete(update.workspace.id);
-      this.#dirty.delete(update.workspace.id);
-      this.#attempted.delete(update.workspace.id);
+      this.#forgetWorkspace(update.workspace.id);
       return;
     }
     const previous = this.#workspaces.get(tracked.id);
     if (sameTrackedWorkspace(previous, tracked)) return;
     this.#workspaces.set(tracked.id, tracked);
-    if (this.#org !== null) {
+    // A converged echo can be superseded by another rename before the next queued pass.
+    if (this.#org !== null && this.#attempted.has(tracked.id)) {
       const desiredKey = tracked.projectId ? (this.#org.projects[tracked.projectId]?.key ?? null) : null;
       const plan = planWorkspacePrefixSync(tracked, desiredKey);
       if (plan.nextTitle === undefined && plan.nextMetadata === undefined) {
@@ -238,6 +272,7 @@ export class WorkspacePrefixCoordinator {
   }
 
   #schedule(workspaceId: string): void {
+    this.#failedPlans.delete(workspaceId);
     if (this.#inFlight.has(workspaceId)) {
       this.#dirty.add(workspaceId);
       return;
@@ -261,7 +296,21 @@ export class WorkspacePrefixCoordinator {
       if (!ws) break;
 
       const desiredKey = ws.projectId ? (org.projects[ws.projectId]?.key ?? null) : null;
-      const plan = planWorkspacePrefixSync(ws, desiredKey);
+      const stored = ws.metadata[WORKSPACE_PREFIX_KEY] ?? null;
+      if (stored === null && desiredKey === null) {
+        this.#attempted.delete(workspaceId);
+        break;
+      }
+      let plan: WorkspacePrefixPlan;
+      try {
+        // A non-string metadata entry still needs clearing even though it cannot prefix a title.
+        plan = await this.#plan(paseo, ws.title, stored === null || typeof stored === "string" ? stored : "", desiredKey);
+      } catch (error) {
+        if (this.#workspaces.get(workspaceId) === ws) this.#failedPlans.add(workspaceId);
+        this.#report(error);
+        break;
+      }
+      if (this.#org !== org || this.#workspaces.get(workspaceId) !== ws || !this.#feedReady) break;
       if (plan.nextTitle === undefined && plan.nextMetadata === undefined) {
         this.#attempted.delete(workspaceId);
         break;
@@ -282,7 +331,7 @@ export class WorkspacePrefixCoordinator {
       seen.add(signature);
 
       try {
-        await syncWorkspacePrefix(paseo.workspaces.ref(workspaceId), ws, desiredKey);
+        await applyWorkspacePrefixPlan(paseo.workspaces.ref(workspaceId), plan);
       } catch (error) {
         this.#report(error);
         break;

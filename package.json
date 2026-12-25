@@ -14,16 +14,18 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "bundle": "node scripts/bundle.ts write",
+    "bundle:check": "node scripts/bundle.ts check",
     "format": "biome check --linter-enabled=false --write",
     "format:check": "biome check --linter-enabled=false",
     "lint": "biome lint --error-on-warnings",
     "deadcode": "knip",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run deadcode && npm test"
+    "check": "npm run bundle:check && npm run format:check && npm run lint && npm run typecheck && npm run deadcode && npm test"
   },
   "dependencies": {
-    "paseo-plugin-core": "https://codeload.github.com/hypnotox/paseo-plugin-core/tar.gz/refs/tags/v0.2.0"
+    "paseo-plugin-core": "git+https://github.com/hypnotox/paseo-plugin-core.git#v0.3.0"
   },
   "devDependencies": {
     "@biomejs/biome": "*",
@@ -31,6 +33,7 @@
     "@types/node": "22",
     "@types/react": "19.3.4",
     "@types/semver": "^7",
+    "esbuild": "0.28.2",
     "knip": "*",
     "react": "19.3.1",
     "react-native": "0.86.3",

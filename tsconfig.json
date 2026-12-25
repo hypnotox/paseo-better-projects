@@ -23,5 +23,14 @@
     "resolveJsonModule": true,
     "jsx": "react-jsx"
   },
-  "include": ["index.client.tsx", "client/**/*", "shared/**/*", "index.server.ts", "server/**/*", "tests/**/*", "vitest.config.ts"]
+  "include": [
+    "index.client.tsx",
+    "client/**/*",
+    "shared/**/*",
+    "index.server.ts",
+    "server/**/*",
+    "scripts/**/*",
+    "tests/**/*",
+    "vitest.config.ts"
+  ]
 }

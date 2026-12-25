@@ -34,7 +34,11 @@ Order the complete sibling list before hiding rows. Explicit insertion captures 
 
 If a parent project is missing from the host snapshot or hidden in the sidebar, show its visible children in its place. Keep their saved ancestry for defaults and cycle checks. Avoid edge drops that would silently target an invisible parent. Search and AWF filters keep ancestors of matching projects without counting those ancestors as matches.
 
-Reconcile workspace titles on the server through `paseo-plugin-core` (`WORKSPACE_PREFIX_KEY`) and `paseo-plugin-core/workspaces` (`WorkspaceFeed`, `syncWorkspacePrefix`) instead of rewriting names at client render time. Any project with a non-empty normalized `key` prefixes active, non-background, non-internal titled workspaces in Paseo (`<KEY> - <topic>`) and records the key in workspace metadata so key changes, removals and archive restores survive restarts and other plugins (such as `workspace-titles`) can read and write clean topics. Leave untitled workspaces (`title: null`) untitled so Paseo's first-prompt auto-titling still runs, syncing only their prefix metadata; pause reconciliation whenever host settings are invalid. Write `setTitle` before `setMetadata` so partial failures self-heal on retry. Hidden projects stay in the management screen. The sidebar's attention list runs independently of tree visibility.
+Better Projects sends only the workspace title, stored prefix and desired project key to `workspace.prefix.plan` in the shared server runtime. Its `workspace.title.set` guard rejects topics that would be empty after stripping the active project prefix. Workspace Titles owns that operation.
+
+Keep Paseo writes in the coordinator. Track active, foreground, non-internal workspaces with `WorkspaceFeed` and pause when host settings are invalid. Discard plans when the workspace or settings change while awaiting a response. Use `applyWorkspacePrefixPlan` to write the title before `WORKSPACE_PREFIX_KEY` metadata so retries can recover from partial failure. Untitled workspaces get only metadata to preserve first-prompt auto-titling.
+
+Hidden projects stay in the management screen. The sidebar's attention list runs independently of tree visibility.
 
 ## Agent lifecycle
 
