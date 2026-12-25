@@ -1,6 +1,76 @@
-import type { PluginClientContribution } from "@getpaseo/plugin/client";
+import type { PluginClientContribution, PluginSidebarItemProps, PluginSidebarViewController } from "@getpaseo/plugin/client";
+import { useAgents, useWorkspaces } from "@getpaseo/plugin/client";
+import { SidebarRow, useToast } from "@getpaseo/plugin/client/ui";
+import { useSyncExternalStore } from "react";
+import { Text, View } from "react-native";
+import { headerCount, needsInput } from "./client/attention";
+import { publishTree } from "./client/hosts";
+import { Projects, Sidebar } from "./client/Projects";
+import { Tool, UIContext } from "./client/ui";
 
-// Keep activation inert until the first client contribution is ready.
-const contribute: PluginClientContribution = () => () => {};
+const viewId = "projects";
+function Header({
+  controller,
+  theme,
+  layout,
+  currentScreen,
+  openScreen,
+}: PluginSidebarItemProps & { controller: PluginSidebarViewController }) {
+  const active = useSyncExternalStore(
+    (listener) => controller.subscribe(listener),
+    () => controller.isActive(viewId),
+  );
+  const requests = useAgents({ where: needsInput, groupBy: (a) => a.workspace.key });
+  const waiting = useWorkspaces({ where: (ws) => !ws.background && ws.indicator === "needs_input" });
+  const background = useWorkspaces({ where: (ws) => ws.background });
+  const count = headerCount(requests, waiting, background);
+  const toast = useToast();
+  return (
+    <SidebarRow
+      icon="PanelsTopLeft"
+      label="Projects"
+      active={currentScreen?.screenId === viewId}
+      onPress={() => openScreen({ screenId: viewId })}
+      trailing={
+        <UIContext.Provider value={{ colors: theme.colors, compact: layout.compact, dense: false, showKeys: true }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {count > 0 && (
+              <Text
+                accessibilityLabel={`${count} need input`}
+                style={{ color: theme.colors.statusWarning, fontSize: 13, fontWeight: "600" }}
+              >
+                {count}
+              </Text>
+            )}
+            <Tool
+              icon={active ? "List" : "FolderTree"}
+              active={active}
+              label={active ? "Use Default sidebar" : "Use Better Projects sidebar"}
+              onPress={() => void controller.toggle(viewId).catch((error) => toast.error(String(error)))}
+            />
+          </View>
+        </UIContext.Provider>
+      }
+    />
+  );
+}
+
+const contribute: PluginClientContribution = (client) => {
+  const screen = client.addScreen({ id: viewId, title: "Better Projects", Component: Projects });
+  const sidebar = client.addSidebarView({ id: viewId, title: "Better Projects", Component: Sidebar });
+  const button = client.addSidebarHeaderItem({
+    id: viewId,
+    title: "Projects",
+    // biome-ignore lint/correctness/noComponentHookFactories: created once at installation, scoped to this host’s controller.
+    Component: (props) => <Header {...props} controller={client.sidebarView} />,
+  });
+  const unpublish = publishTree(client);
+  return async () => {
+    unpublish();
+    await button();
+    await sidebar();
+    await screen();
+  };
+};
 
 export default contribute;

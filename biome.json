@@ -11,6 +11,7 @@
   "linter": {
     "rules": {
       "preset": "recommended",
+      "correctness": { "noReactNativeRawText": { "level": "error", "options": { "skip": ["Label", "Title"] } } },
       "nursery": { "noFloatingPromises": "error" },
       "suspicious": { "noExplicitAny": "error", "noImportCycles": "error" }
     }

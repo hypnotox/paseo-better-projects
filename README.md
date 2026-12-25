@@ -1,14 +1,42 @@
 # Better Projects for Paseo
 
-`paseo-better-projects` is a plugin in development for managing projects in Paseo. The repository has a plugin manifest and an inactive client entry point. Installing it adds no controls and leaves project data, sidebar order and prompts unchanged.
+Better Projects adds a searchable **Projects** page and an optional folder tree to Paseo. Use the tree button beside **Projects** to switch between Better Projects and the Default sidebar on this device. Both views keep your connected hosts accessible.
 
-## Ideas to explore
+## Install from source
 
-- Open a Projects page from a sidebar button to create, view, edit and delete projects.
-- Sort the project list and, if possible, drag projects into a custom order.
-- Set a system prompt per project and apply it automatically to agents working there.
+Use Paseo 0.22.4 or later. From the repository directory on the host you want to manage, run these commands.
 
-The separate [`sort-projects` plugin](docs/topics/sidebar-order.md) already sorts the sidebar on desktop. It undoes every manual move. One design question is what should happen when you drag a project while automatic sorting is on.
+```sh
+npm install
+paseo plugin install "$PWD"
+```
+
+Allow the plugin in Paseo. Open **Projects** at the top of the sidebar and search by name, key, path or host. After editing the source, run `paseo plugin reload better-projects`.
+
+For project creation, renaming and deletion, the daemon needs the matching `paseo` CLI on its path or in `PASEO_CLI`. These actions require a verifiable local worker and were tested with 0.22.4. Git status and local branches require Git on the host. The status panel reads the project root and excludes submodule changes.
+
+## Organize projects
+
+- Choose **Add project** to register an existing directory by absolute path. Open a project to see recent activity, workspaces, worktrees, agents and requests. Start an agent or worktree from there, or open a terminal in a workspace.
+- Under **Edit → General**, set an icon, color and project key. With key `PBP` and **Prefix workspace names** enabled, `Design sidebar` appears as `PBP - Design sidebar` in Better Projects. Saved titles and the Default sidebar stay unchanged. An existing exact prefix is kept once.
+- Create nested virtual folders with the folder button. Drag by the handle or use **Move to…**. Dropping onto a folder keeps its sort. Dropping between rows captures their order and switches just that destination to manual. **Undo** restores the previous organization. You can also sort by name, recent activity or pins.
+- Star favorites for access inside collapsed folders. **Select projects** lets you move, hide, show or favorite several at once. Hidden projects stay in the overview and surface in **Needs input** when someone is waiting. The Default sidebar keeps its own list.
+
+**Deleting a project also deletes its Paseo workspaces and can discard work.** Use **Hide from sidebar** if you only want to reduce clutter. Moving a project between virtual folders never moves files.
+
+## Hosts and devices
+
+Use the host picker at the top of the page to manage a different installation. The selected host comes first. You can browse and open workspaces and agents on other connected hosts even if they lack the plugin. Install Better Projects on each host that needs its own organization, project management and automatic agent settings.
+
+Devices on a host share its organization, favorites, visibility, metadata and agent configuration. Each host keeps its own tree. Sidebar choice, expansion, compact rows and key visibility stay local to the device.
+
+## Agent defaults
+
+Open **Edit → Agent defaults** on a project or folder. Enter provider, model and reasoning IDs supported by your host. Profiles can supply defaults and instructions. Templates supply reusable prompts. Check **Effective defaults** to see where each value comes from. Editing a shared profile or template affects every item using it on that host.
+
+Instructions combine from the outermost folder to the project. The closest explicit setting wins for each other field. Turn off **Inherit from parent folders** to start a new chain. A move that changes effective settings asks for confirmation.
+
+Automatic settings depend on [Paseo's hook and provider capabilities](docs/topics/better-projects.md#agent-lifecycle). A configured provider can replace the launch selection. With the same provider, explicit model and reasoning choices take priority. Prompts apply on supported interactive opens and resumes.
 
 ## Development
 

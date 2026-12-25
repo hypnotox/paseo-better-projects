@@ -11,7 +11,7 @@ paths:
 
 # Sidebar project order
 
-This reference summarizes the `paseo-sort-projects` README and `index.client.ts` for the separate **`sort-projects`** plugin. Better Projects has no sorting implementation yet.
+This reference summarizes the `paseo-sort-projects` README and `index.client.ts` for the separate **`sort-projects`** plugin. For the switchable tree and shared ordering, see [Better Projects](better-projects.md).
 
 ## What users see
 
@@ -31,7 +31,7 @@ The plugin had no public ordering API in those builds. On desktop it used the ap
 2. Load the module through `globalThis.__r` and check for `useSidebarOrderStore`, its `getState` and `subscribe` methods, and `setProjectOrder` on the state.
 3. Subscribe and apply the sort to `projectOrder`. Write back only if the order differs to avoid a loop. The app persists the order under `sidebar-project-workspace-order`.
 
-Before designing manual ordering, check the current SDK for supported ways to read and write the sidebar order. A Projects page can sort its own list independently; changing the native sidebar requires access to the state that controls it.
+Paseo 0.22.4 exposes sidebar views to plugins. Better Projects sorts its own view and leaves the native order alone, so the two plugins can operate independently.
 
 ## Operating the original plugin
 

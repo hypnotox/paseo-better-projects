@@ -1,0 +1,46 @@
+---
+type: Project Topic
+title: Better Projects
+description: Host ownership, tree ordering, settings revisions, agent hooks and verification of the two Paseo surfaces.
+paths:
+  - 'index.client.tsx'
+  - 'index.server.ts'
+  - 'client/**'
+  - 'shared/**'
+  - 'server/**'
+  - 'tests/**'
+  - 'docs/topics/better-projects.md'
+---
+
+# Better Projects
+
+Keep the Projects screen and the optional sidebar consistent while leaving Paseo's Default list independent. The [README](../../README.md) covers installation and user controls. The [original sorter](sidebar-order.md) describes a separate plugin.
+
+## Host ownership
+
+The screen uses Paseo's selected installation. The sidebar asks its server for its identity. Group project, workspace and agent snapshots by host before joining local IDs. Collection hooks update membership, while member hooks track renames, activity and pending requests. A pending workspace indicator can arrive before its agent. Prefer direct agent links and count the workspace only when no waiting agent is available.
+
+Each installation owns a versioned organization in host settings. Device settings hold display choices and separate disclosure states by surface and host. Check the revision when saving an edit or Undo. A native rename or deletion and a settings write are separate operations. Report partial success so the user can refresh before acting again.
+
+Connected installations publish their presentation data through a shared, device-local directory. Strip instructions, defaults, templates and profiles at the server subscription boundary. A peer with invalid settings retains its last available tree with a warning. A host without the plugin supplies Paseo's native project data. No organization is written to another daemon.
+
+## Tree and titles
+
+Use `p:` and `f:` prefixes to distinguish project and folder references. The empty parent denotes the host root. Order the complete sibling list before hiding rows. Explicit insertion captures the current display order, while a drop into a folder respects its sort. Keep prior manual positions when changing modes. Pinned-first treats favorites and pinned workspaces as pins. Folders aggregate pins and recency from descendants.
+
+Apply `workspaceName` at render time. Never write prefixes to Paseo. Hidden projects stay in the management screen. The sidebar's attention list runs independently of tree visibility.
+
+## Agent lifecycle
+
+Resolve settings from the nearest inheritance boundary down to the project. Apply each level's profile, template and inline fields in that order. Compare resolved values when moving a subtree so changing only the source of a setting does not trigger a warning.
+
+- `agent.create.before` looks up the exact workspace on the installation host and skips internal agents. Paseo 0.22.4 supplies a provider even for an automatic selection. Keep the current provider when mode, feature or provider options make a switch unsafe. A switch clears old model and reasoning IDs. Apply supported defaults only after discovery, with a bounded wait for a loading provider.
+- `agent.open.before` appends to existing instructions on interactive, foreground sessions that advertise `appendSystemPrompt`. A project lookup failure leaves the launch unchanged. The preview shows resolved settings before provider checks.
+
+## Integration checks
+
+Use a disposable home and projects. In 0.22.4 the public SDK lists projects. Native mutations run the CLI against the verified local worker endpoint. Recheck the worker metadata format and process ownership when upgrading. Validate rename and delete against the registered name and path. Deletion requires explicit confirmation and never requests force.
+
+Check the actual Paseo UI at desktop and compact widths. Compact modals render in a separate portal, so provide the plugin theme inside the modal. Switching between dialog and sheet remounts the form. Keep unsaved values above that boundary and verify a resize while editing a template.
+
+Test a real save with cleared optional fields because the SDK rejects non-JSON values before schema validation. With two connected test hosts, switch the selected installation, verify independent changes and compare prefixed names with the original sidebar.
