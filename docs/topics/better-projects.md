@@ -14,7 +14,7 @@ paths:
 
 # Better Projects
 
-Keep the Projects screen and the optional sidebar consistent while leaving Paseo's Default list independent. The [README](../../README.md) covers installation and user controls. The [original sorter](sidebar-order.md) describes a separate plugin.
+Keep the Projects screen and the optional sidebar consistent while leaving Paseo's Default list independent. The [README](../../README.md) covers installation and user controls.
 
 ## Host ownership
 
