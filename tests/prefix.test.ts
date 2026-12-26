@@ -332,6 +332,78 @@ test("prefixes active titled workspaces, preserves untitled ones for auto-titlin
   coordinator.stop();
 });
 
+test("a fresh prompt stays replaceable until Paseo names the workspace", async ({ onTestFinished }) => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter);
+  await coordinator.start(host.paseo());
+  const prompt = "Can you help me fix the sidebar?";
+  const metadata = { [WORKSPACE_PREFIX_KEY]: "PBP" };
+  host.putWorkspace(makeWorkspace({ id: "new", title: prompt, createdAt: new Date().toISOString(), metadata }), true);
+  await coordinator.flush();
+  expect(host.calls).toEqual([]);
+
+  // Paseo only replaces a title that still matches its provisional prompt.
+  if (host.workspaces.get("new")?.title === prompt) host.updateWorkspace("new", { title: "Fix sidebar" });
+  await coordinator.flush();
+  expect(host.workspaces.get("new")?.title).toBe("PBP - Fix sidebar");
+  host.updateWorkspace("new", { title: "Manual rename" });
+  await coordinator.flush();
+  await vi.advanceTimersByTimeAsync(60_000);
+  await coordinator.flush();
+  expect(host.calls).toEqual([
+    ["title", "new", "PBP - Fix sidebar"],
+    ["title", "new", "PBP - Manual rename"],
+  ]);
+  coordinator.stop();
+});
+
+test("a recent snapshot waits only the remaining minute and uses the latest project key", async ({ onTestFinished }) => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "OLD" } }) });
+  const createdAt = new Date(Date.now() - 55_000).toISOString();
+  host.putWorkspace(makeWorkspace({ id: "recent", title: "First prompt", createdAt }));
+  host.putWorkspace(makeWorkspace({ id: "old", title: "Existing", createdAt: new Date(Date.now() - 90_000).toISOString() }));
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter);
+  await coordinator.start(host.paseo());
+  await coordinator.flush();
+  expect(host.workspaces.get("old")?.title).toBe("OLD - Existing");
+  await vi.advanceTimersByTimeAsync(3_000);
+  host.updateWorkspace("recent", { metadata: { [WORKSPACE_PREFIX_KEY]: "OLD" } });
+  host.emitSettings({ status: "ready", revision: "2", values: makeOrg({ prj_1: { key: "NEW" } }) });
+  await coordinator.flush();
+  expect(host.workspaces.get("recent")?.title).toBe("First prompt");
+  await vi.advanceTimersByTimeAsync(2_000);
+  await coordinator.flush();
+  expect(host.workspaces.get("recent")?.title).toBe("NEW - First prompt");
+  expect(host.workspaces.get("recent")?.metadata?.[WORKSPACE_PREFIX_KEY]).toBe("NEW");
+  coordinator.stop();
+});
+
+test("archiving or stopping cancels outstanding naming waits", async ({ onTestFinished }) => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
+  const createdAt = new Date().toISOString();
+  for (const id of ["archived", "stopped"]) host.putWorkspace(makeWorkspace({ id, title: "Initial", createdAt }));
+  const coordinator = new WorkspacePrefixCoordinator(host.settings(), host.adapter);
+  await coordinator.start(host.paseo());
+  await coordinator.flush();
+  coordinator.onWorkspaceArchived("archived");
+  expect(vi.getTimerCount()).toBe(1);
+  coordinator.stop();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(host.calls).toEqual([]);
+});
+
 test("reconciles key changes, key removals, manual renames, and pauses when settings become invalid", async () => {
   const host = new FakeHost({ status: "ready", revision: "1", values: makeOrg({ prj_1: { key: "PBP" } }) });
   host.putWorkspace(makeWorkspace({ id: "w1", title: "PBP - Design", metadata: { [WORKSPACE_PREFIX_KEY]: "PBP" } }));
@@ -502,6 +574,14 @@ test("workspace.create.before tags metadata and prefixes explicit titles without
   const prefixed = await coordinator.prepareCreate(titledReq, paseo);
   expect(prefixed?.title).toBe("PBP - Refactor tree");
   expect(prefixed?.metadata?.[WORKSPACE_PREFIX_KEY]).toBe("PBP");
+
+  const firstAgentContext = { prompt: "  Could you   refactor the project tree and make the sidebar easier to navigate?\nThanks" };
+  const excerpt = "Could you refactor the project tree and make the sidebar eas";
+  const provisional = await coordinator.prepareCreate({ ...titledReq, firstAgentContext, title: excerpt }, paseo);
+  expect(provisional?.title).toBe(excerpt);
+  expect(provisional?.metadata?.[WORKSPACE_PREFIX_KEY]).toBe("PBP");
+  const custom = await coordinator.prepareCreate({ ...titledReq, firstAgentContext }, paseo);
+  expect(custom?.title).toBe("PBP - Refactor tree");
 
   // Background, internal, agent.background, agent.internal, or inherited-background requests are skipped.
   for (const skipped of [

@@ -38,7 +38,9 @@ If a parent project is missing from the host snapshot or hidden in the sidebar, 
 
 Better Projects owns the prefix planner. The coordinator passes only the workspace title, stored prefix and desired project key to its bundled `workspace.prefix.plan` operation through `invokeOperation`. Its `workspace.title.set` guard rejects topics that would be empty after stripping the active project prefix. Workspace Titles owns that operation.
 
-Keep Paseo writes in the coordinator. Track active, foreground, non-internal workspaces with `WorkspaceFeed` and pause when host settings are invalid. Discard plans when the workspace or settings change while awaiting a response. Use `applyWorkspacePrefixPlan` to write the title before `WORKSPACE_PREFIX_KEY` metadata so retries can recover from partial failure. Untitled workspaces get only metadata to preserve first-prompt auto-titling.
+Keep Paseo writes in the coordinator. Track active, foreground, non-internal workspaces with `WorkspaceFeed` and pause when host settings are invalid. Discard plans when the workspace or settings change while awaiting a response. Use `applyWorkspacePrefixPlan` to write the title before `WORKSPACE_PREFIX_KEY` metadata so retries can recover from partial failure.
+
+Paseo 0.22.4 applies a generated title only if the workspace is still untitled or exactly matches its prompt excerpt. At creation, tag untitled workspaces and matching excerpts with metadata only. Prefix custom titles immediately. The feed cannot identify an excerpt, so defer reconciliation of a fresh, initially unprefixed title until it changes or the workspace is one minute old. Use `createdAt` for snapshots and live updates alike. Missing or invalid timestamps skip the wait. Recheck the excerpt rule against Paseo's `resolveFirstAgentPromptTitle` on upgrade.
 
 Hidden projects stay in the management screen. The sidebar's attention list runs independently of tree visibility.
 

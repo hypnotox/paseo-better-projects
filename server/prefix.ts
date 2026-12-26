@@ -2,6 +2,7 @@ import type { PluginHookRequests, PluginSettings, PluginSettingsState } from "@g
 import {
   normalizeWorkspaceText,
   PLAN_WORKSPACE_PREFIX,
+  readWorkspaceTopic,
   WORKSPACE_PREFIX_KEY,
   type WorkspacePrefixPlan,
 } from "paseo-plugin-core/contracts/better-projects";
@@ -23,6 +24,7 @@ interface TrackedWorkspace {
 }
 
 const MAX_SYNC_PASSES = 5;
+const AUTO_NAME_WINDOW_MS = 60_000;
 
 function toTrackedWorkspace(ws: PaseoWorkspace): TrackedWorkspace | null {
   if (ws.background || ws.internal || (ws.archivingAt !== null && ws.archivingAt !== undefined)) {
@@ -54,6 +56,7 @@ export class WorkspacePrefixCoordinator {
   readonly #adapter: Pick<Adapter, "invoke">;
   readonly #report: (error: unknown) => void;
   readonly #workspaces = new Map<string, TrackedWorkspace>();
+  readonly #namingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #inFlight = new Map<string, Promise<void>>();
   readonly #dirty = new Set<string>();
   readonly #failedPlans = new Set<string>();
@@ -79,7 +82,7 @@ export class WorkspacePrefixCoordinator {
     this.#feed = new WorkspaceFeed([(update) => this.#onWorkspaceUpdate(update)], {
       reset: () => {
         this.#feedReady = false;
-        this.#workspaces.clear();
+        this.#clearWorkspaces();
         this.#failedPlans.clear();
         this.#attempted.clear();
       },
@@ -144,7 +147,7 @@ export class WorkspacePrefixCoordinator {
     this.#unsubSettings?.();
     this.#unsubSettings = undefined;
     this.#feed.stop();
-    this.#workspaces.clear();
+    this.#clearWorkspaces();
     this.#dirty.clear();
     this.#failedPlans.clear();
     this.#attempted.clear();
@@ -156,10 +159,34 @@ export class WorkspacePrefixCoordinator {
   }
 
   #forgetWorkspace(workspaceId: string): void {
+    this.#cancelNamingWait(workspaceId);
     this.#workspaces.delete(workspaceId);
     this.#dirty.delete(workspaceId);
     this.#failedPlans.delete(workspaceId);
     this.#attempted.delete(workspaceId);
+  }
+
+  #clearWorkspaces(): void {
+    for (const id of this.#namingTimers.keys()) this.#cancelNamingWait(id);
+    this.#workspaces.clear();
+  }
+
+  #cancelNamingWait(id: string): void {
+    clearTimeout(this.#namingTimers.get(id));
+    this.#namingTimers.delete(id);
+  }
+
+  // Paseo replaces its prompt excerpt only while the title still matches exactly.
+  // A snapshot can catch the same race as a live upsert, even after reconnecting.
+  #waitForAutoName(ws: PaseoWorkspace): void {
+    if (!ws.title || !ws.createdAt || readWorkspaceTopic(ws).activePrefix !== null) return;
+    const age = Math.max(0, Date.now() - Date.parse(ws.createdAt));
+    if (!Number.isFinite(age) || age >= AUTO_NAME_WINDOW_MS) return;
+    const timer = setTimeout(() => {
+      this.#namingTimers.delete(ws.id);
+      this.#schedule(ws.id);
+    }, AUTO_NAME_WINDOW_MS - age);
+    this.#namingTimers.set(ws.id, timer);
   }
 
   /** Wait for all in-flight per-workspace sync passes to settle. */
@@ -171,7 +198,7 @@ export class WorkspacePrefixCoordinator {
 
   /**
    * Fail-open `workspace.create.before` hook: tags prefix metadata right at creation
-   * and prefixes explicit non-empty titles while keeping untitled workspaces untitled.
+   * and prefixes custom titles while preserving Paseo's first-prompt naming.
    */
   async prepareCreate(request: CreateWorkspaceRequest, paseo: PaseoApi): Promise<CreateWorkspaceRequest | undefined> {
     try {
@@ -186,7 +213,11 @@ export class WorkspacePrefixCoordinator {
       const key = normalizeWorkspaceText(org.projects[projectId]?.key);
       if (!key) return undefined;
 
-      const title = normalizeWorkspaceText(request.title);
+      // Paseo 0.22.4 treats even a supplied title as provisional if it matches
+      // resolveFirstAgentPromptTitle (the first 60 characters of the first line).
+      const firstLine = request.firstAgentContext?.prompt?.trimStart().split(/\r?\n/, 1)[0];
+      const excerpt = normalizeWorkspaceText(firstLine)?.slice(0, 60).trimEnd();
+      const title = request.title?.trim() === excerpt ? null : normalizeWorkspaceText(request.title);
       const plan = await this.#plan(paseo, title, null, key);
       if (this.#stopped || this.#settingsSeq !== settingsSeq || !plan.nextMetadata) return;
       const metadata = { ...request.metadata, [WORKSPACE_PREFIX_KEY]: plan.nextMetadata };
@@ -242,6 +273,8 @@ export class WorkspacePrefixCoordinator {
     }
     const previous = this.#workspaces.get(tracked.id);
     if (sameTrackedWorkspace(previous, tracked)) return;
+    if (!previous) this.#waitForAutoName(update.workspace);
+    else if (previous.title !== tracked.title) this.#cancelNamingWait(tracked.id);
     this.#workspaces.set(tracked.id, tracked);
     // A converged echo can be superseded by another rename before the next queued pass.
     if (this.#org !== null && this.#attempted.has(tracked.id)) {
@@ -285,7 +318,7 @@ export class WorkspacePrefixCoordinator {
       const org = this.#org;
       if (!paseo || !org || this.#stopped || !this.#feedReady) break;
       const ws = this.#workspaces.get(workspaceId);
-      if (!ws) break;
+      if (!ws || this.#namingTimers.has(workspaceId)) break;
 
       const desiredKey = ws.projectId ? (org.projects[ws.projectId]?.key ?? null) : null;
       const stored = ws.metadata[WORKSPACE_PREFIX_KEY] ?? null;
