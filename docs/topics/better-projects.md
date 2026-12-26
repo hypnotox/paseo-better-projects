@@ -53,6 +53,8 @@ Resolve settings from the nearest inheritance boundary down to the project. Appl
 - `agent.create.before` looks up the exact workspace on the installation host and skips internal agents. Paseo 0.22.4 supplies a provider even for an automatic selection. Keep the current provider when mode, feature or provider options make a switch unsafe. A switch clears old model and reasoning IDs. Apply supported defaults only after discovery, with a bounded wait for a loading provider.
 - `agent.open.before` appends to existing instructions on interactive, foreground sessions that advertise `appendSystemPrompt`. A project lookup failure leaves the launch unchanged. The preview shows resolved settings before provider checks.
 
+Multi Account optionally publishes enabled account numbers and names per provider and host through the device-local `paseo.better-projects.accounts.v1` directory. Keep this separate from the public tree. Resolve the closest account for the effective provider. Paseo 0.22.4 runs creation hooks in plugin ID order, so Better Projects can pass a matching `{ provider, id }` in `paseo-better-projects.account` metadata. Multi Account consumes the hint and owns precedence and session metadata. Recheck hook ordering on SDK upgrades.
+
 ## Integration checks
 
 Use a disposable home and projects. In 0.22.4 the public SDK lists projects. Native mutations run the CLI against the verified local worker endpoint. Recheck the worker metadata format and process ownership when upgrading. Validate rename and delete against the registered name and path. Deletion requires explicit confirmation and never requests force.

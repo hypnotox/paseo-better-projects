@@ -38,3 +38,10 @@ test("changing a provider or model clears its local dependents, keeping unrelate
   expect(selectDefault(value, "model", "a", { provider: "codex", model: "b" })).toEqual({ ...value, model: "a", reasoning: undefined });
   expect(selectDefault(value, "provider", "codex", { provider: "codex", model: "b" })).toEqual({ ...value, provider: "codex" });
 });
+
+test("returning to the same inherited provider or model keeps local choices", () => {
+  const inherited = { provider: "codex", model: "b" };
+  const value = { ...inherited, reasoning: "high", account: { provider: "codex", id: "2" } };
+  expect(selectDefault(value, "provider", "", value, inherited)).toEqual({ ...value, provider: "" });
+  expect(selectDefault(value, "model", "", value, inherited)).toEqual({ ...value, model: "" });
+});

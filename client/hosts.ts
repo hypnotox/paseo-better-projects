@@ -3,6 +3,7 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { PROJECT_TREE_KEY, type ProjectTreeDirectory } from "paseo-plugin-core/contracts/better-projects";
 import { type Organization, organizationSettings } from "../shared/model";
 import { watchTree } from "../shared/rpc";
+import { registerProjects } from "./editor/accounts";
 
 // Each host loads its own copy of this module. Only the currently selected
 // installation renders the list, but all installed clients can contribute to it.
@@ -58,10 +59,28 @@ scope[PROJECT_TREE_KEY] ??= directory();
 export const hostDirectory = scope[PROJECT_TREE_KEY] satisfies ProjectTreeDirectory;
 export function publishTree(client: PluginClientContext) {
   const entry = hostDirectory.register();
-  const subscription = client.subscribe(watchTree, {}, ({ serverId, tree }) => entry.update(serverId, tree), { onClosed: entry.close });
-  void subscription.ready.catch(entry.close);
-  return () => {
+  let host: string | undefined;
+  let unregister: (() => void) | undefined;
+  const close = () => {
+    unregister?.();
     entry.close();
+  };
+  const subscription = client.subscribe(
+    watchTree,
+    {},
+    ({ serverId, tree }) => {
+      if (host !== serverId) {
+        unregister?.();
+        host = serverId;
+        unregister = registerProjects(serverId);
+      }
+      entry.update(serverId, tree);
+    },
+    { onClosed: close },
+  );
+  void subscription.ready.catch(close);
+  return () => {
+    close();
     subscription();
   };
 }

@@ -5,6 +5,7 @@ const optionalText = z.string().optional();
 const profile = z.object({
   name: z.string().min(1),
   provider: optionalText,
+  account: z.object({ provider: z.string().min(1), id: z.string().regex(/^[1-9][0-9]*$/) }).optional(),
   model: optionalText,
   reasoning: optionalText,
   prompt: optionalText,

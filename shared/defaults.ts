@@ -10,11 +10,17 @@ const fields = ["provider", "model", "reasoning"] as const;
 type Field = (typeof fields)[number];
 
 export interface EffectiveDefaults extends Partial<Record<Field, string>> {
+  account?: NonNullable<Defaults["account"]>;
   prompt: string;
-  sources: Partial<Record<Field, DefaultsSource>> & { prompt: DefaultsSource[] };
+  sources: Partial<Record<Field | "account", DefaultsSource>> & { prompt: DefaultsSource[] };
 }
 
-export function resolveDefaults(org: Organization, item: string): EffectiveDefaults {
+export function resolveDefaults(
+  org: Organization,
+  target: string,
+  scope: "effective" | "beforeOverrides" = "effective",
+): EffectiveDefaults {
+  let item = target;
   const path: { item: string; defaults: Defaults }[] = [];
   while (item) {
     const node = treeNode(org, item);
@@ -25,8 +31,10 @@ export function resolveDefaults(org: Organization, item: string): EffectiveDefau
   }
   const result: EffectiveDefaults = { prompt: "", sources: { prompt: [] } };
   const prompts: string[] = [];
+  const accounts = new Map<string, { account: NonNullable<Defaults["account"]>; source: DefaultsSource }>();
   function apply(settings: Defaults | undefined, source: DefaultsSource): void {
     if (!settings) return;
+    if (settings.account) accounts.set(settings.account.provider, { account: settings.account, source });
     for (const field of fields) {
       const value = settings[field]?.trim();
       if (value) {
@@ -44,7 +52,12 @@ export function resolveDefaults(org: Organization, item: string): EffectiveDefau
     const { profile, template } = defaults;
     if (profile) apply(org.profiles[profile], { item, profile });
     if (template) apply(org.templates[template], { item, template });
-    apply(defaults, { item });
+    if (item !== target || scope === "effective") apply(defaults, { item });
+  }
+  const selection = result.provider && accounts.get(result.provider);
+  if (selection) {
+    result.account = selection.account;
+    result.sources.account = selection.source;
   }
   result.prompt = prompts.join("\n\n");
   return result;
@@ -61,7 +74,12 @@ export function changedDefaults(previous: Organization, next: Organization): str
   for (const item of items) {
     const before = resolveDefaults(previous, item);
     const after = resolveDefaults(next, item);
-    if (before.prompt !== after.prompt || fields.some((field) => before[field] !== after[field])) changed.push(item);
+    if (
+      before.prompt !== after.prompt ||
+      before.account?.id !== after.account?.id ||
+      fields.some((field) => before[field] !== after[field])
+    )
+      changed.push(item);
   }
   return changed;
 }

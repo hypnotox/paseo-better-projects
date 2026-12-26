@@ -14,6 +14,13 @@ export async function workspaceDefaults(
 }
 
 type Config = PluginHookRequests["agent.create.before"]["config"];
+type Creation = PluginHookRequests["agent.create.before"];
+
+// Only Multi Account can decide whether a slot is enabled or a handoff takes priority.
+export function withAccount(request: Creation, account: EffectiveDefaults["account"]): Creation {
+  if (!account || request.config.internal || request.config.provider.split("/")[0] !== account.provider) return request;
+  return { ...request, metadata: { ...request.metadata, "paseo-better-projects.account": account } };
+}
 type PaseoProviderSnapshotResult = Awaited<ReturnType<PluginHookContext["paseo"]["providers"]["snapshot"]>>;
 type Preferences = Pick<EffectiveDefaults, "provider" | "model" | "reasoning">;
 

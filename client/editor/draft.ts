@@ -12,6 +12,7 @@ export function openDraft(org: Organization, item: string, name: string): Draft 
 
 function agentFields(input: Defaults): Defaults {
   const fields: Defaults = {};
+  if (input.account) fields.account = input.account;
   for (const key of ["prompt", "provider", "model", "reasoning"] as const) {
     const text = input[key]?.trim();
     if (text) fields[key] = text;

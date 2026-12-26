@@ -48,6 +48,8 @@ Instructions combine from the outermost parent down through projects and folders
 
 Automatic settings depend on [Paseo's hook and provider capabilities](docs/topics/better-projects.md#agent-lifecycle). A configured provider can replace the launch selection. With the same provider, explicit model and reasoning choices take priority. Prompts apply on supported interactive opens and resumes.
 
+With [Multi Account](https://github.com/hypnotox/paseo-multi-account#project-defaults-and-handoffs) on the same host, choose **Account** for Claude, Codex or Antigravity. A project, folder or profile stores the provider and account number. Reusing that number for a different login changes future launches. **Automatic** in the composer uses a handoff's account first, then the project choice, then the provider default. An explicit pick for the final provider takes priority. Only enabled accounts qualify.
+
 ## Development
 
 Use Node.js 22.18+ on a supported LTS line, npm and Bash. The manifest and development SDK target Paseo 0.22.4.

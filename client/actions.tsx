@@ -182,6 +182,7 @@ export function useActions(data: DataState, afterChange: () => void) {
           body: (
             <Editor
               key={item}
+              host={base.hostId}
               cwd={snapshot?.rootPath}
               state={source.editor}
               onChange={(editor) => setDraft({ ...source, editor })}

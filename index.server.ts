@@ -1,6 +1,6 @@
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { createAdapter } from "paseo-plugin-core/runtime";
-import { openInstructions, resolveCreationConfig, workspaceDefaults } from "./server/hooks";
+import { openInstructions, resolveCreationConfig, withAccount, workspaceDefaults } from "./server/hooks";
 import { WorkspacePrefixCoordinator } from "./server/prefix";
 import { changeProject, gitStatus, registeredProject } from "./server/projects";
 import type { EffectiveDefaults } from "./shared/defaults";
@@ -88,7 +88,7 @@ export default createAdapter({ id: "hypnotox-better-projects" }, (server, adapte
     if (!defaults?.provider && !defaults?.model && !defaults?.reasoning) return;
     const config = await resolveCreationConfig(request.config, defaults, context.paseo.providers).catch(skipDefaults);
     if (!config) return;
-    return { ...request, config };
+    return withAccount({ ...request, config }, defaults.account);
   });
   const stopCreateAfter = server.addHook("agent.create.after", async (_payload, { paseo }) => {
     startPrefixes(paseo);

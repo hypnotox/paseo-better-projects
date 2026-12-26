@@ -22,12 +22,14 @@ export function selectDefault<T extends Defaults>(
   field: keyof ReturnType<typeof catalogChoices>,
   id: string,
   effective: Context,
+  inherited: Context = {},
 ): T {
   const next = { ...value, [field]: id };
-  if (field === "provider" && id !== effective.provider) {
+  if (field === "provider" && (id || inherited.provider) !== effective.provider) {
     delete next.model;
     delete next.reasoning;
+    delete next.account;
   }
-  if (field === "model" && id !== effective.model) delete next.reasoning;
+  if (field === "model" && (id || inherited.model) !== effective.model) delete next.reasoning;
   return next;
 }

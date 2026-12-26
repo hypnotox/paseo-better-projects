@@ -5,11 +5,13 @@ import { Pressable, Text, View } from "react-native";
 import { type DefaultsSource, resolveDefaults } from "../../shared/defaults";
 import type { Defaults, Organization, Profile } from "../../shared/model";
 import { Button, Field, Hit, Tool, useUI } from "../ui";
+import { useAccountOptions } from "./accounts";
 import { type Catalog, catalogChoices, selectDefault } from "./catalog";
 import type { Preset } from "./draft";
 import { Toggle } from "./Toggle";
 
 type Props = {
+  host: string;
   cwd: string | undefined;
   org: Organization;
   nameOf: (item: string) => string;
@@ -25,8 +27,10 @@ const fields = [
   ["reasoning", "Reasoning"],
 ] as const;
 
-export function AgentDefaults({ org, item, nameOf, value, onChange, onEdit, cwd }: Props) {
+export function AgentDefaults({ org, item, nameOf, value, onChange, onEdit, cwd, host }: Props) {
   const { colors } = useUI();
+  const resolved = resolveDefaults(org, item);
+  const accounts = useAccountOptions(host, resolved.provider);
   const update = (patch: Defaults) => onChange({ ...value, ...patch });
   return (
     <>
@@ -56,22 +60,33 @@ export function AgentDefaults({ org, item, nameOf, value, onChange, onEdit, cwd 
         <Text style={{ color: colors.foreground, fontWeight: "600", fontSize: 15 }}>
           {item.startsWith("p:") ? "Project settings" : "Folder settings"}
         </Text>
-        <AgentFields cwd={cwd} value={value} effective={resolveDefaults(org, item)} onChange={onChange} />
+        <AgentFields
+          cwd={cwd}
+          value={value}
+          effective={resolved}
+          inherited={resolveDefaults(org, item, "beforeOverrides")}
+          onChange={onChange}
+          accounts={accounts}
+        />
       </View>
-      <Preview org={org} item={item} nameOf={nameOf} />
+      <Preview org={org} item={item} nameOf={nameOf} resolved={resolved} accounts={accounts} />
     </>
   );
 }
 
 function AgentFields<T extends Defaults>({
+  accounts,
+  inherited,
   cwd,
   value,
   effective,
   onChange,
 }: {
+  accounts: ReturnType<typeof useAccountOptions>;
   cwd: string | undefined;
   value: T;
   effective: Defaults;
+  inherited?: Defaults;
   onChange: (value: T) => void;
 }) {
   const { colors } = useUI();
@@ -102,6 +117,9 @@ function AgentFields<T extends Defaults>({
     };
   }, [providers, cwd, attempt]);
   const choices = catalogChoices(catalog ?? [], effective);
+  const slot = value.account;
+  const available = slot && slot.provider === effective.provider && accounts.some((option) => option.value === slot.id);
+  const savedAccount = slot && !available ? [{ value: "saved", label: `${slot.provider} #${slot.id} (unavailable)` }] : [];
   const loading = catalog === undefined || catalog?.some((p) => p.enabled && p.status === "loading");
   return (
     <>
@@ -118,10 +136,24 @@ function AgentFields<T extends Defaults>({
               value={id}
               options={[{ value: "", label: fallback }, ...saved, ...options]}
               disabled={!id && !options.length}
-              onValueChange={(selected) => onChange(selectDefault(value, key, selected, effective))}
+              onValueChange={(selected) => onChange(selectDefault(value, key, selected, effective, inherited))}
             />
           );
         })}
+        {(accounts.length > 0 || slot) && (
+          <SettingsSelect
+            label="Account"
+            value={slot ? (available ? slot.id : "saved") : ""}
+            options={[{ value: "", label: "Inherit / default" }, ...savedAccount, ...accounts]}
+            onValueChange={(id) => {
+              if (id === "saved") return;
+              const next = { ...value };
+              if (id && effective.provider) next.account = { provider: effective.provider, id };
+              else delete next.account;
+              onChange(next);
+            }}
+          />
+        )}
       </View>
       {(loading || !choices.provider.length) && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -200,12 +232,14 @@ function PresetPicker({ kind, records, selected, onSelect, onEdit }: PickerProps
 }
 
 export function PresetEditor({
+  host,
   cwd,
   value,
   setValue,
   onCancel,
   onApply,
 }: {
+  host: string;
   cwd: string | undefined;
   value: Preset;
   setValue: (value: Preset) => void;
@@ -214,6 +248,7 @@ export function PresetEditor({
 }) {
   const { colors } = useUI();
   const profile = value.kind === "profile";
+  const accounts = useAccountOptions(host, value.provider);
   return (
     <View style={{ gap: 16 }}>
       <View style={{ gap: 6 }}>
@@ -228,7 +263,7 @@ export function PresetEditor({
       </View>
       <Field label={profile ? "Profile name" : "Template name"} value={value.name} onChangeText={(name) => setValue({ ...value, name })} />
       {profile ? (
-        <AgentFields cwd={cwd} value={value} effective={value} onChange={setValue} />
+        <AgentFields cwd={cwd} value={value} effective={value} onChange={setValue} accounts={accounts} />
       ) : (
         <Field
           label="System prompt"
@@ -251,9 +286,17 @@ export function PresetEditor({
   );
 }
 
-function Preview({ org, item: current, nameOf }: Pick<Props, "org" | "item" | "nameOf">) {
+function Preview({
+  org,
+  item: current,
+  nameOf,
+  resolved,
+  accounts,
+}: Pick<Props, "org" | "item" | "nameOf"> & {
+  resolved: ReturnType<typeof resolveDefaults>;
+  accounts: ReturnType<typeof useAccountOptions>;
+}) {
   const { colors } = useUI();
-  const resolved = resolveDefaults(org, current);
   const muted = { color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 };
   const source = ({ item, profile, template }: DefaultsSource) => {
     const owner = item !== current ? nameOf(item) : item.startsWith("p:") ? "This project" : "This folder";
@@ -276,6 +319,18 @@ function Preview({ org, item: current, nameOf }: Pick<Props, "org" | "item" | "n
           </View>
         );
       })}
+      {resolved.account && (
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <Text style={{ ...muted, width: 78 }}>Account</Text>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: colors.foreground }}>
+              {accounts.find((option) => option.value === resolved.account?.id)?.label ??
+                `#${resolved.account.id} unavailable · using default`}
+            </Text>
+            {resolved.sources.account && <Text style={muted}>{source(resolved.sources.account)}</Text>}
+          </View>
+        </View>
+      )}
       {!!resolved.prompt && (
         <View style={{ gap: 6, borderTopColor: colors.border, borderTopWidth: 1, paddingTop: 12 }}>
           <Text style={muted}>System prompt · {resolved.sources.prompt.map(source).join(" → ")}</Text>
