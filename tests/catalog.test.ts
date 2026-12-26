@@ -1,8 +1,9 @@
 import type { PaseoProviderSnapshotResult } from "@getpaseo/client";
-import { expect, test } from "vitest";
-import { catalogChoices, selectDefault } from "../client/editor/catalog";
+import { compactProviderSnapshot } from "@getpaseo/protocol/provider-snapshot-codec";
+import { expect, test, vi } from "vitest";
+import { catalogChoices, catalogEntries, selectDefault, watchCatalog } from "../client/editor/catalog";
 
-const entries: PaseoProviderSnapshotResult["entries"] = [
+const entries = [
   { provider: "off", enabled: false, status: "ready" },
   {
     provider: "codex",
@@ -16,7 +17,65 @@ const entries: PaseoProviderSnapshotResult["entries"] = [
     ],
   },
   { provider: "other", enabled: true, status: "ready", models: [{ provider: "other", id: "b", label: "Other" }] },
-];
+] satisfies PaseoProviderSnapshotResult["entries"];
+
+test("a cold compact catalog retries in the same project and stops after discovery", async () => {
+  vi.useFakeTimers();
+  try {
+    const base = { requestId: "test", generatedAt: "now", entries: [] };
+    const snapshot = vi
+      .fn(async () => ({ ...base, compactSnapshot: compactProviderSnapshot(entries) }))
+      .mockResolvedValueOnce({
+        ...base,
+        compactSnapshot: compactProviderSnapshot([{ provider: "codex", enabled: true, status: "loading" }]),
+      });
+    const publish = vi.fn();
+    const providers = { snapshot, refresh: vi.fn() };
+    const stop = watchCatalog(providers, "/sample", publish);
+    await vi.runAllTimersAsync();
+    expect(snapshot).toHaveBeenLastCalledWith({ cwd: "/sample" });
+    expect(publish).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ provider: "codex", status: "ready" })]));
+    stop();
+    const closed = vi.fn();
+    watchCatalog(providers, undefined, closed)();
+    await vi.runAllTimersAsync();
+    expect(closed).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("Retry refreshes once, skips a bodyless reply and reports a timeout with ready choices intact", async () => {
+  vi.useFakeTimers();
+  try {
+    const base = { requestId: "test", generatedAt: "now", entries: [] };
+    const snapshot = vi
+      .fn<() => Promise<PaseoProviderSnapshotResult>>()
+      .mockResolvedValueOnce({ ...base, notModified: true })
+      .mockResolvedValue({
+        ...base,
+        compactSnapshot: compactProviderSnapshot([...entries, { provider: "slow", enabled: true, status: "loading" }]),
+      });
+    const refresh = vi.fn();
+    const publish = vi.fn();
+    watchCatalog({ snapshot, refresh }, "/sample", publish, true);
+    await vi.runAllTimersAsync();
+    expect(refresh).toHaveBeenCalledExactlyOnceWith({ cwd: "/sample" });
+    expect(publish).not.toHaveBeenCalledWith([]);
+    expect(publish).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ provider: "codex" })]), true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("Paseo wire snapshots expose the same choices as expanded snapshots, including thinking set zero", () => {
+  const compact = { entries: [], compactSnapshot: compactProviderSnapshot(entries) };
+  for (const model of ["a", "alt"]) {
+    const selection = { provider: "codex", model };
+    expect(catalogChoices(catalogEntries(compact), selection)).toEqual(catalogChoices(entries, selection));
+  }
+  expect(catalogEntries({ entries })).toEqual(entries);
+});
 
 test("model and reasoning options follow the effective provider, including default models and aliases", () => {
   const choices = catalogChoices(entries, { provider: "codex" });

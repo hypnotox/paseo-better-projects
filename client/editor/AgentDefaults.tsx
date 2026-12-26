@@ -6,7 +6,7 @@ import { type DefaultsSource, resolveDefaults } from "../../shared/defaults";
 import type { Defaults, Organization, Profile } from "../../shared/model";
 import { Button, Field, Hit, Tool, useUI } from "../ui";
 import { useAccountOptions } from "./accounts";
-import { type Catalog, catalogChoices, selectDefault } from "./catalog";
+import { type Catalog, catalogChoices, selectDefault, watchCatalog } from "./catalog";
 import type { Preset } from "./draft";
 import { Toggle } from "./Toggle";
 
@@ -92,29 +92,20 @@ function AgentFields<T extends Defaults>({
   const { colors } = useUI();
   const { providers } = usePaseo();
   const [catalog, setCatalog] = useState<Catalog | null>();
+  const [timedOut, setTimedOut] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
-    let active = true;
     setCatalog(undefined);
-    const options = cwd ? { cwd } : {};
-    async function load() {
-      if (attempt) await providers.refresh(options);
-      const snapshot = await providers.snapshot(options);
-      if (!active || !snapshot.entries.some((p) => p.enabled && p.status === "loading")) return snapshot;
-      setCatalog(snapshot.entries);
-      return providers.waitForReady({ ...options, timeoutMs: 5000 }).catch(() => providers.snapshot(options));
-    }
-    void load().then(
-      (result) => {
-        if (active) setCatalog(result.entries);
+    setTimedOut(false);
+    return watchCatalog(
+      providers,
+      cwd,
+      (entries, timeout = false) => {
+        setCatalog(entries);
+        setTimedOut(timeout);
       },
-      () => {
-        if (active) setCatalog(null);
-      },
+      attempt > 0,
     );
-    return () => {
-      active = false;
-    };
   }, [providers, cwd, attempt]);
   const choices = catalogChoices(catalog ?? [], effective);
   const slot = value.account;
@@ -158,7 +149,13 @@ function AgentFields<T extends Defaults>({
       {(loading || !choices.provider.length) && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 13 }}>
-            {loading ? "Loading providers…" : catalog === null ? "Could not load providers." : "No providers available."}
+            {timedOut
+              ? "Provider discovery timed out."
+              : loading
+                ? "Loading providers…"
+                : catalog === null
+                  ? "Could not load providers."
+                  : "No providers available."}
           </Text>
           {catalog !== undefined && <Button label="Retry" variant="quiet" onPress={() => retry(attempt + 1)} />}
         </View>
