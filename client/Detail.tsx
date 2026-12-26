@@ -5,7 +5,7 @@ import { Component, type ReactNode, useCallback, useEffect, useRef, useState } f
 import { Text, View } from "react-native";
 import { gitStatusRpc } from "../shared/rpc";
 import type { Actions } from "./actions";
-import { type Agent, groupActivity, needsInput, type Workspace } from "./attention";
+import { type Agent, groupActivity, needsInput, type Workspace, withRecency } from "./attention";
 import type { DataState } from "./data";
 import type { Library } from "./library";
 import { Button, Hit, Label, Notice, row, Tool, useUI, wrap } from "./ui";
@@ -17,10 +17,6 @@ type Props = {
   actions: Actions;
   navigation: PluginScreenProps["navigation"];
 };
-
-function time(value: string | null): number {
-  return value ? Date.parse(value) || 0 : 0;
-}
 
 function when(value: number): string {
   if (!value) return "No recent activity";
@@ -35,14 +31,7 @@ export function projectActivity<
     workspaces.filter((ws) => ws.hostId === hostId && ws.projectId === projectId),
     agents.filter((a) => a.hostId === hostId),
   );
-  return teams
-    .map(({ workspace, agents: team, pending }) => {
-      team.sort((a, b) => time(b.lastActivityAt) - time(a.lastActivityAt));
-      pending.sort((a, b) => time(b.agent?.lastActivityAt ?? null) - time(a.agent?.lastActivityAt ?? null));
-      const recent = Math.max(time(workspace.lastPromptAt ?? workspace.createdAt), time(team[0]?.lastActivityAt ?? null));
-      return { workspace, agents: team, recent, pending };
-    })
-    .sort((a, b) => b.recent - a.recent);
+  return teams.map(withRecency).sort((a, b) => b.recent - a.recent);
 }
 
 export function Detail({ data, lib, item, actions, navigation }: Props) {
@@ -236,7 +225,7 @@ export function Detail({ data, lib, item, actions, navigation }: Props) {
                 <Icon name="Bot" size={16} color={c.foregroundMuted} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <Label lines={2}>{agent.title || agent.provider}</Label>
-                  <Label muted size={12}>{`${agent.provider} · ${when(time(agent.lastActivityAt))}`}</Label>
+                  <Label muted size={12}>{`${agent.provider} · ${when(Date.parse(agent.lastActivityAt))}`}</Label>
                 </View>
                 <Label
                   size={12}

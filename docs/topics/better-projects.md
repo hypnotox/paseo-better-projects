@@ -42,7 +42,9 @@ Keep Paseo writes in the coordinator. Track active, foreground, non-internal wor
 
 Paseo 0.22.4 applies a generated title only if the workspace is still untitled or exactly matches its prompt excerpt. At creation, tag untitled workspaces and matching excerpts with metadata only. Prefix custom titles immediately. The feed cannot identify an excerpt, so defer reconciliation of a fresh, initially unprefixed title until it changes or the workspace is one minute old. Use `createdAt` for snapshots and live updates alike. Missing or invalid timestamps skip the wait. Recheck the excerpt rule against Paseo's `resolveFirstAgentPromptTitle` on upgrade.
 
-Hidden projects stay in the management screen. The sidebar's attention list runs independently of tree visibility.
+Hidden projects stay in the management screen. The sidebar derives active sessions and pending requests from host-qualified snapshots independently of tree visibility. The sessions pane scrolls separately, so clip tree drops to the project pane's viewport.
+
+Sidebar project clicks open the installation's Projects screen with the target server and project IDs in its params. Preserve the installation's edit scope when viewing a peer. Paseo's sidebar `openProject` opens the new workspace form. Keep it on the **+** button. Within the Projects page, keep detail selection local so going back preserves search and filters.
 
 ## Agent lifecycle
 

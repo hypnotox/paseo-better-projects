@@ -1,10 +1,10 @@
-import type { PluginAgentSnapshot, PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { Icon, ProjectIcon } from "@getpaseo/plugin/client/ui";
 import { View } from "react-native";
 import type { Actions } from "./actions";
 import type { DataState } from "./data";
-import { DragArea, DragRow } from "./drag";
+import { disclosure } from "./disclosure";
+import { DragArea, DragHit, DragRow, type DragScroll } from "./drag";
 import { type Library, visibleItems } from "./library";
 import { Hit, Label, row, Tool, useUI } from "./ui";
 
@@ -35,12 +35,12 @@ interface Props {
   lib: Library;
   data: DataState;
   actions: Actions;
-  sidebar?: PluginSidebarViewProps | undefined;
+  sidebar?: (Pick<PluginSidebarViewProps, "navigation"> & DragScroll) | undefined;
   matches: ReadonlySet<string> | null;
   online: boolean;
   select: string[] | null;
   onSelect: (item: string) => void;
-  onOpen: (item: string) => void;
+  onOpen: (projectId: string) => void;
 }
 export function Tree({ lib, data, actions, sidebar, matches, online, select, onSelect, onOpen }: Props) {
   const { colors: c, compact, dense, showKeys } = useUI();
@@ -48,79 +48,7 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
   const local = hostId === data.local;
   const edit = local && actions.enabled;
   const badgeStyle = { backgroundColor: c.surface2, paddingVertical: 2, paddingHorizontal: 5, borderRadius: 5, flexShrink: 1 };
-  const { device } = data;
-  const settings = device.status === "ready" ? device : null;
-  function disclosure(key: string, fallback: boolean) {
-    const id = JSON.stringify([sidebar ? "tree" : "page", hostId, key]);
-    const expanded = settings?.values.expanded[id] ?? fallback;
-    return {
-      expanded,
-      toggle: () => {
-        if (settings)
-          void settings.save({ ...settings.values, expanded: { ...settings.values.expanded, [id]: !expanded } }, settings.revision);
-      },
-    };
-  }
-  const workspaces = data.workspaces
-    .filter((w) => w.hostId === hostId && !w.background)
-    .sort((a, b) => (b.lastPromptAt ?? b.createdAt ?? "").localeCompare(a.lastPromptAt ?? a.createdAt ?? ""));
-  const agents = data.agents.filter((a) => a.hostId === hostId);
-  const projectBranches = !sidebar && lib.projects.some((project) => lib.members(`p:${project.id}`).length);
-  function agentRow(a: PluginAgentSnapshot) {
-    if (!sidebar) return null;
-    return (
-      <Hit
-        label={`Open ${a.title ?? a.provider}`}
-        key={a.id}
-        onPress={() => sidebar.navigation.openAgent(a.ref)}
-        disabled={!online}
-        selected={sidebar.active.agent?.key === a.ref.key}
-        style={{ paddingHorizontal: 6, minHeight: compact ? 40 : 30 }}
-      >
-        <Icon
-          name={a.status === "running" ? "Activity" : "Bot"}
-          size={14}
-          color={a.status === "running" ? c.statusSuccess : c.foregroundMuted}
-        />
-        <Label size={13} lines={1}>
-          {a.title ?? a.provider}
-        </Label>
-      </Hit>
-    );
-  }
-  function workspaceRow(ws: PluginWorkspaceSnapshot) {
-    if (!sidebar) return null;
-    const name = ws.name;
-    const team = agents.filter((a) => a.workspaceId === ws.id);
-    const { expanded, toggle } = disclosure(`w:${ws.id}`, false);
-    return (
-      <View key={ws.id}>
-        <View style={{ ...row, gap: 0 }}>
-          {team.length > 0 && <Tool icon={expanded ? "ChevronDown" : "ChevronRight"} label={`Agents in ${name}`} onPress={toggle} />}
-          <Hit
-            label={`Open ${name}`}
-            onPress={() => sidebar.navigation.openWorkspace(ws.ref)}
-            disabled={!online}
-            selected={sidebar.active.workspace?.key === ws.ref.key}
-            style={{ flex: 1, paddingHorizontal: 6, minHeight: compact ? 42 : dense ? 29 : 34 }}
-          >
-            <Icon name={ws.kind === "worktree" ? "GitBranch" : "PanelsTopLeft"} size={14} color={c.foregroundMuted} />
-            <Label flex size={13} lines={1}>
-              {name}
-            </Label>
-            {ws.indicator !== "done" && (
-              <Icon
-                name={ws.indicator === "running" ? "Activity" : ws.indicator === "failed" ? "CircleX" : "MessageCircle"}
-                size={14}
-                color={ws.indicator === "running" ? c.statusSuccess : ws.indicator === "failed" ? c.statusDanger : c.statusWarning}
-              />
-            )}
-          </Hit>
-        </View>
-        {expanded && <View style={{ paddingLeft: 20 }}>{team.map(agentRow)}</View>}
-      </View>
-    );
-  }
+  const projectBranches = lib.projects.some((project) => lib.members(`p:${project.id}`).length);
   function render(item: string, depth: number, shortcut = false): React.ReactNode {
     const p = lib.lookup.get(item);
     const name = lib.name(item);
@@ -128,10 +56,11 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
     const awf = p && !sidebar ? lib.awfVersions?.get(p.ref.id) : undefined;
     const title = awf === undefined ? name : `${name}, AWF ${awf ?? "version unavailable"}`;
     const isFolder = !p;
-    const { expanded, toggle } = disclosure((shortcut ? "favorite:" : "") + item, isFolder || !sidebar);
+    const { expanded, toggle } = disclosure(data.device, !!sidebar, hostId, item, isFolder || !sidebar);
     const isOpen = expanded || !!matches;
     const items = shortcut ? [] : visibleItems(lib, item, !!sidebar).filter((id) => !matches || matches.has(id));
-    const nested = p ? workspaces.filter((w) => w.projectId === p.ref.id) : [];
+    const count =
+      !sidebar && p ? data.workspaces.filter((w) => w.hostId === hostId && !w.background && w.projectId === p.ref.id).length : 0;
     const stats = lib.activity(item, !!sidebar);
     const selected = select?.includes(item) ?? false;
     const content = (
@@ -139,7 +68,7 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
         {select && p && (
           <Tool label={`Select ${name}`} active={selected} icon={selected ? "SquareCheck" : "Square"} onPress={() => onSelect(item)} />
         )}
-        {projectBranches && p && (
+        {projectBranches && p && !shortcut && (
           <View style={{ width: compact ? 38 : 32 }}>
             {items.length > 0 && (
               <Tool
@@ -151,9 +80,10 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
             )}
           </View>
         )}
-        <Hit
-          label={(isFolder || sidebar ? (isOpen ? "Collapse " : "Expand ") : "View ") + title}
-          onPress={isFolder || sidebar ? toggle : select ? () => onSelect(item) : () => onOpen(item)}
+        <DragHit
+          item={sidebar && !shortcut ? item : null}
+          label={(isFolder ? (isOpen ? "Collapse " : "Expand ") : "View ") + title}
+          onPress={!p ? toggle : select ? () => onSelect(item) : () => onOpen(p.ref.id)}
           selected={selected}
           style={{
             flex: 1,
@@ -162,7 +92,11 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
             gap: sidebar ? 6 : 11,
           }}
         >
-          {(sidebar || isFolder) && <Icon name={isOpen ? "ChevronDown" : "ChevronRight"} color={c.foregroundMuted} size={14} />}
+          {isFolder && (
+            <View style={sidebar && projectBranches ? { width: compact ? 34 : 28, alignItems: "center" } : undefined}>
+              <Icon name={isOpen ? "ChevronDown" : "ChevronRight"} color={c.foregroundMuted} size={14} />
+            </View>
+          )}
           {p ? (
             opt?.icon || opt?.color ? (
               <View
@@ -211,9 +145,9 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
             )}
           </View>
           <Activity {...stats} />
-          {!sidebar && !compact && p && nested.length > 0 && (
+          {!sidebar && !compact && p && count > 0 && (
             <Label muted size={12}>
-              {nested.length === 1 ? "1 workspace" : `${nested.length} workspaces`}
+              {count === 1 ? "1 workspace" : `${count} workspaces`}
             </Label>
           )}
           {!p && !sidebar && (
@@ -221,7 +155,10 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
               {lib.members(item).length}
             </Label>
           )}
-        </Hit>
+        </DragHit>
+        {sidebar && p && (
+          <Tool icon="Plus" label={`New workspace in ${name}`} onPress={() => sidebar.navigation.openProject(p.ref)} disabled={!online} />
+        )}
         {edit && !select && !shortcut && (
           <>
             {!sidebar && p && (
@@ -239,7 +176,7 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
     );
     return (
       <View key={item}>
-        <View style={{ paddingLeft: Math.min(depth, sidebar ? 3 : 6) * (sidebar ? 10 : 17) }}>
+        <View style={{ paddingLeft: Math.min(depth, sidebar ? 3 : 6) * (sidebar ? 14 : 17) }}>
           <View style={row}>
             {shortcut ? (
               content
@@ -254,22 +191,6 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
               <Label muted size={12}>
                 Empty folder
               </Label>
-            </View>
-          )}
-          {isOpen && sidebar && p && (
-            <View style={{ marginLeft: 19, paddingLeft: 4, borderLeftWidth: 1, borderColor: c.border }}>
-              {nested.map(workspaceRow)}
-              <Hit
-                label={`New workspace in ${name}`}
-                onPress={() => sidebar.navigation.openProject(p.ref)}
-                disabled={!online}
-                style={{ paddingHorizontal: 7 }}
-              >
-                <Icon name="Plus" size={14} color={c.foregroundMuted} />
-                <Label muted size={13}>
-                  New workspace
-                </Label>
-              </Hit>
             </View>
           )}
         </View>
@@ -295,6 +216,7 @@ export function Tree({ lib, data, actions, sidebar, matches, online, select, onS
         </View>
       )}
       <DragArea
+        scroll={sidebar}
         enabled={edit && !matches && !select}
         onDrop={actions.drop}
         canDrop={(item, target, placement) => lib.canDrop(item, target, placement, !!sidebar)}

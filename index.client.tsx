@@ -6,7 +6,7 @@ import { Text, View } from "react-native";
 import { headerCount, needsInput } from "./client/attention";
 import { publishPreview } from "./client/editor/accounts";
 import { publishTree } from "./client/hosts";
-import { Projects, Sidebar } from "./client/Projects";
+import { Projects, Sidebar, viewId } from "./client/Projects";
 import { Tool, UIContext } from "./client/ui";
 import { organizationSettings } from "./shared/model";
 
@@ -18,7 +18,6 @@ function AccountPreview() {
   return null;
 }
 
-const viewId = "projects";
 function Header({
   controller,
   theme,
@@ -67,7 +66,12 @@ function Header({
 
 const contribute: PluginClientContribution = (client) => {
   const screen = client.addScreen({ id: viewId, title: "Better Projects", Component: Projects });
-  const sidebar = client.addSidebarView({ id: viewId, title: "Better Projects", Component: Sidebar });
+  const sidebar = client.addSidebarView({
+    id: viewId,
+    title: "Better Projects",
+    // biome-ignore lint/correctness/noComponentHookFactories: navigation is scoped to the installation.
+    Component: (props) => <Sidebar {...props} openScreen={(input) => client.openScreen(input)} />,
+  });
   const button = client.addSidebarHeaderItem({
     id: viewId,
     title: "Projects",

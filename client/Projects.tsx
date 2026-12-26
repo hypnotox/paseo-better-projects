@@ -1,21 +1,23 @@
 import type { PluginScreenProps, PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { awfVersionsDirectory } from "paseo-plugin-core/contracts/awf";
-import { useState, useSyncExternalStore } from "react";
-import { View } from "react-native";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { type ScrollView as NativeScrollView, View } from "react-native";
 import { useActions } from "./actions";
-import { pendingRequests } from "./attention";
 import { awfFilter } from "./awf";
 import { Detail } from "./Detail";
 import { Data, type DataState } from "./data";
 import { Toggle } from "./editor/Toggle";
+import { Sessions } from "./Sessions";
 import { Tree } from "./Tree";
 import { Button, Hit, Label, Notice, row, Title, Tool, UIContext, useUI, wrap } from "./ui";
 
+export const viewId = "projects";
+type SidebarProps = PluginSidebarViewProps & Pick<PluginScreenProps, "openScreen">;
 interface SurfaceProps {
   data: DataState;
   screen?: PluginScreenProps;
-  sidebar?: PluginSidebarViewProps;
+  sidebar?: SidebarProps;
 }
 export function Projects(props: PluginScreenProps) {
   const directory = awfVersionsDirectory();
@@ -26,7 +28,7 @@ export function Projects(props: PluginScreenProps) {
     </Data>
   );
 }
-export function Sidebar(props: PluginSidebarViewProps) {
+export function Sidebar(props: SidebarProps) {
   return <Data>{(data) => <Surface data={data} sidebar={props} />}</Data>;
 }
 function Surface(props: SurfaceProps) {
@@ -59,16 +61,18 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
   const [query, setQuery] = useState("");
   const [filterRequested, setFilterRequested] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
-  const [detail, setDetail] = useState<{ host: string; item: string } | null>(null);
+  const [detail, setDetail] = useState<{ serverId: string; projectId: string } | null>(null);
+  const viewport = useRef<NativeScrollView>(null);
+  const [dragging, setDragging] = useState(false);
   const [prefs, setPrefs] = useState(false);
   const actions = useActions(data, () => setSelected(null));
   const { device, libraries, local } = data;
   const { hasAwf, adoptersOnly, loadingAwf, incompleteAwf } = awfFilter(libraries, filterRequested);
   if (!hasAwf && filterRequested) setFilterRequested(false);
-  const source = detail && libraries.find((x) => x.host.serverId === detail.host);
-  const editing = source && detail && source.lib.lookup.has(detail.item);
+  const { serverId, projectId } = detail ?? screen?.params ?? {};
+  const item = `p:${projectId}`;
+  const source = projectId && libraries.find(({ lib }) => lib.hostId === serverId && lib.lookup.has(item));
   const search = query.trim().toLowerCase();
-  const waiting = pendingRequests(data.workspaces, data.agents);
   const matching = libraries
     .map((entry) => ({
       ...entry,
@@ -94,28 +98,43 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
   );
   return (
     <>
+      {sidebar && (
+        <>
+          <Sessions data={data} sidebar={sidebar} />
+          <View style={{ ...row, paddingHorizontal: 10, minHeight: compact ? 42 : 34 }}>
+            <Icon name="FolderTree" size={14} color={c.foregroundMuted} />
+            <Label weight="600">Projects</Label>
+          </View>
+        </>
+      )}
       <ScrollView
-        key={editing ? "detail" : "list"}
+        ref={viewport}
+        scrollEnabled={!dragging}
+        key={source ? JSON.stringify([serverId, projectId]) : "list"}
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingHorizontal: sidebar ? 10 : compact ? 14 : 32,
-          paddingTop: sidebar ? 6 : compact ? 12 : 28,
+          paddingTop: sidebar ? 0 : compact ? 12 : 28,
           paddingBottom: 48,
         }}
       >
-        <View style={{ alignSelf: "center", width: "100%", maxWidth: editing ? 840 : 920, gap: sidebar ? 10 : 18 }}>
+        <View style={{ alignSelf: "center", width: "100%", maxWidth: source ? 840 : 920, gap: sidebar ? 10 : 18 }}>
           {data.identityError && <Notice danger text={data.identityError} />}
           {device.status === "ready"
             ? device.saveError && <Notice danger text={device.saveError} />
             : device.status !== "loading" && <Notice danger text={device.error} />}
-          {editing && screen ? (
+          {source && screen ? (
             <>
               <View style={row}>
-                <Tool icon="ArrowLeft" label="Back to projects" onPress={() => setDetail(null)} />
+                <Tool
+                  icon="ArrowLeft"
+                  label="Back to projects"
+                  onPress={() => (detail ? setDetail(null) : screen.openScreen({ screenId: viewId }))}
+                />
                 <Title>Project details</Title>
               </View>
-              <Detail data={data} lib={source.lib} item={detail.item} actions={actions} navigation={screen.navigation} />
+              <Detail data={data} lib={source.lib} item={item} actions={actions} navigation={screen.navigation} />
             </>
           ) : (
             <>
@@ -204,43 +223,6 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
                   </View>
                 </>
               )}
-              {sidebar && waiting.length > 0 && (
-                <View style={{ gap: 2, padding: 8, backgroundColor: c.surface1, borderRadius: 10 }}>
-                  <View style={row}>
-                    <Icon name="MessageCircleQuestion" size={15} color={c.statusWarning} />
-                    <Label size={13} weight="600">
-                      Needs input · {waiting.length}
-                    </Label>
-                  </View>
-                  {waiting.map((request) => {
-                    const ws = request.workspace;
-                    const owner = libraries.find((x) => x.host.serverId === request.hostId);
-                    const host = owner?.host;
-                    const title = request.agent ? (request.agent.title ?? request.agent.provider) : request.workspace.name;
-                    return (
-                      <Hit
-                        label={`Open ${title}`}
-                        key={request.agent ? `a:${request.agent.ref.key}` : `w:${request.workspace.ref.key}`}
-                        onPress={() =>
-                          request.agent
-                            ? sidebar.navigation.openAgent(request.agent.ref)
-                            : sidebar.navigation.openWorkspace(request.workspace.ref)
-                        }
-                        disabled={host?.status !== "online"}
-                        style={{ padding: 6 }}
-                      >
-                        <View style={{ flex: 1, gap: 3 }}>
-                          <Label lines={1}>{title}</Label>
-                          <Label muted size={12} lines={1}>
-                            {[ws?.projectDisplayName, host?.label].filter(Boolean).join(" · ")}
-                          </Label>
-                        </View>
-                        <Icon name="ArrowUpRight" color={c.foregroundMuted} size={15} />
-                      </Hit>
-                    );
-                  })}
-                </View>
-              )}
               {incompleteAwf.length > 0 && <Notice text={`Some AWF versions are unavailable on ${incompleteAwf.join(", ")}.`} />}
               {loadingAwf && <Label muted>Checking AWF versions…</Label>}
               {!matching.length && !loadingAwf && (
@@ -300,14 +282,19 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
                         lib={lib}
                         data={data}
                         actions={actions}
-                        sidebar={sidebar}
+                        sidebar={sidebar && { navigation: sidebar.navigation, viewport, onDragging: setDragging }}
                         matches={results?.items ?? null}
                         online={online}
                         select={own ? selected : null}
                         onSelect={(item) =>
                           setSelected((prev) => (prev?.includes(item) ? prev.filter((id) => id !== item) : [...(prev ?? []), item]))
                         }
-                        onOpen={(item) => setDetail({ host: lib.hostId, item })}
+                        onOpen={(projectId) => {
+                          const params = { serverId: lib.hostId, projectId };
+                          if (!sidebar) return setDetail(params);
+                          sidebar.openScreen({ screenId: viewId, params });
+                          sidebar.dismiss();
+                        }}
                       />
                     </View>
                   </View>
@@ -317,7 +304,7 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
           )}
         </View>
       </ScrollView>
-      {((selected && !editing) || actions.message) && (
+      {((selected && !source) || actions.message) && (
         <View
           style={{
             borderTopWidth: 1,
@@ -329,7 +316,7 @@ function Browser({ data, screen, sidebar }: SurfaceProps) {
             gap: 6,
           }}
         >
-          {!editing && bulk}
+          {!source && bulk}
           {actions.message}
         </View>
       )}

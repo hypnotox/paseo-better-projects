@@ -54,6 +54,7 @@ export function Label({
 export function Hit({
   label,
   onPress,
+  onLongPress,
   children,
   style,
   disabled = false,
@@ -61,6 +62,7 @@ export function Hit({
 }: {
   label: string;
   onPress: () => void;
+  onLongPress?: (() => void) | undefined;
   children: ReactNode;
   style?: ViewStyle;
   disabled?: boolean;
@@ -81,6 +83,7 @@ export function Hit({
       onFocus={() => setFocus(true)}
       onBlur={() => setFocus(false)}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={({ pressed }) => [
         { ...row, borderRadius: 8, minHeight: 32 },
         style,

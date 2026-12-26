@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { dropTarget } from "../client/drag";
+import { dropTarget, mouseDrag } from "../client/drag";
 
 // Vitest runs outside Paseo. Hit testing uses only the measured row rectangles.
 vi.mock("react-native", () => ({}));
@@ -28,4 +28,18 @@ test("dropping on the source, outside the tree, or before measurement cancels", 
   expect(dropTarget(rows, "p:first", 500, 236)).toBeNull();
   expect(dropTarget(rows, "p:first", 50, 390)).toBeNull();
   expect(dropTarget([], "p:first", 50, 200)).toBeNull();
+});
+
+test("the project pane clips drop targets behind the sessions pane", () => {
+  const viewport = { y: 240, height: 70 };
+  expect(dropTarget(rows, "p:first", 90, 227, viewport)).toBeNull();
+  expect(dropTarget(rows, "p:first", 90, 248, viewport)).toEqual({ target: "f:folder", placement: "inside" });
+  expect(dropTarget(rows, "p:first", 90, 311, viewport)).toBeNull();
+});
+
+test("a mouse click with slight movement stays a press, deliberate movement starts a drag", () => {
+  const origin = { pageX: 100, pageY: 200 };
+  expect(mouseDrag(origin, { pageX: 102, pageY: 199 })).toBe(false);
+  expect(mouseDrag(origin, { pageX: 100, pageY: 220 })).toBe(true);
+  expect(mouseDrag(origin, { pageX: 68, pageY: 200 })).toBe(true);
 });
