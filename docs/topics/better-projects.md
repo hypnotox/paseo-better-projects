@@ -46,6 +46,8 @@ Hidden projects stay in the management screen. The sidebar's attention list runs
 
 ## Agent lifecycle
 
+The project, folder and profile editors use the installation's provider snapshot. Scope discovery to the project root when available. Resolve selectable models, aliases and thinking options the same way as the creation hook. Preserve saved IDs across loading, failed discovery and unrelated edits.
+
 Resolve settings from the nearest inheritance boundary down to the project. Apply each level's profile, template and inline fields in that order. Compare resolved values when moving a subtree so changing only the source of a setting does not trigger a warning.
 
 - `agent.create.before` looks up the exact workspace on the installation host and skips internal agents. Paseo 0.22.4 supplies a provider even for an automatic selection. Keep the current provider when mode, feature or provider options make a switch unsafe. A switch clears old model and reasoning IDs. Apply supported defaults only after discovery, with a bounded wait for a loading provider.

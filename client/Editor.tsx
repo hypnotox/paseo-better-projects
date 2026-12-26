@@ -24,6 +24,7 @@ export type EditorState = {
 };
 
 type EditorProps = {
+  cwd: string | undefined;
   state: EditorState | undefined;
   onChange: (value: EditorState) => void;
   org: Organization;
@@ -37,7 +38,7 @@ type EditorProps = {
   stale: boolean;
 };
 
-export function Editor({ org, item, name, nameOf, canRename, onSave, onCancel, busy, stale, state, onChange }: EditorProps) {
+export function Editor({ org, item, name, nameOf, canRename, onSave, onCancel, busy, stale, state, onChange, cwd }: EditorProps) {
   const { colors, compact } = useUI();
   const form: EditorState = state ?? { draft: openDraft(org, item, name), tab: "General", preset: null };
   const { draft, tab, preset } = form;
@@ -52,6 +53,7 @@ export function Editor({ org, item, name, nameOf, canRename, onSave, onCancel, b
     return (
       <EditorBody>
         <PresetEditor
+          cwd={cwd}
           value={preset}
           setValue={setPreset}
           onCancel={() => setPreset(null)}
@@ -121,6 +123,7 @@ export function Editor({ org, item, name, nameOf, canRename, onSave, onCancel, b
             </>
           ) : (
             <AgentDefaults
+              cwd={cwd}
               org={next}
               nameOf={nameOf}
               item={item}

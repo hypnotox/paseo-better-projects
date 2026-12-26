@@ -1,13 +1,16 @@
-import { Icon } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { usePaseo } from "@getpaseo/plugin/client";
+import { Icon, SettingsSelect } from "@getpaseo/plugin/client/ui";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { type DefaultsSource, resolveDefaults } from "../../shared/defaults";
 import type { Defaults, Organization, Profile } from "../../shared/model";
 import { Button, Field, Hit, Tool, useUI } from "../ui";
+import { type Catalog, catalogChoices, selectDefault } from "./catalog";
 import type { Preset } from "./draft";
 import { Toggle } from "./Toggle";
 
 type Props = {
+  cwd: string | undefined;
   org: Organization;
   nameOf: (item: string) => string;
   item: string;
@@ -17,12 +20,12 @@ type Props = {
 };
 
 const fields = [
-  ["provider", "Provider", "e.g. codex"],
-  ["model", "Model", "Model ID"],
-  ["reasoning", "Reasoning", "e.g. high"],
+  ["provider", "Provider"],
+  ["model", "Model"],
+  ["reasoning", "Reasoning"],
 ] as const;
 
-export function AgentDefaults({ org, item, nameOf, value, onChange, onEdit }: Props) {
+export function AgentDefaults({ org, item, nameOf, value, onChange, onEdit, cwd }: Props) {
   const { colors } = useUI();
   const update = (patch: Defaults) => onChange({ ...value, ...patch });
   return (
@@ -53,29 +56,87 @@ export function AgentDefaults({ org, item, nameOf, value, onChange, onEdit }: Pr
         <Text style={{ color: colors.foreground, fontWeight: "600", fontSize: 15 }}>
           {item.startsWith("p:") ? "Project settings" : "Folder settings"}
         </Text>
-        <AgentFields value={value} update={update} />
+        <AgentFields cwd={cwd} value={value} effective={resolveDefaults(org, item)} onChange={onChange} />
       </View>
       <Preview org={org} item={item} nameOf={nameOf} />
     </>
   );
 }
 
-function AgentFields({ value, update }: { value: Defaults; update: (patch: Defaults) => void }) {
+function AgentFields<T extends Defaults>({
+  cwd,
+  value,
+  effective,
+  onChange,
+}: {
+  cwd: string | undefined;
+  value: T;
+  effective: Defaults;
+  onChange: (value: T) => void;
+}) {
+  const { colors } = useUI();
+  const { providers } = usePaseo();
+  const [catalog, setCatalog] = useState<Catalog | null>();
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setCatalog(undefined);
+    const options = cwd ? { cwd } : {};
+    async function load() {
+      if (attempt) await providers.refresh(options);
+      const snapshot = await providers.snapshot(options);
+      if (!active || !snapshot.entries.some((p) => p.enabled && p.status === "loading")) return snapshot;
+      setCatalog(snapshot.entries);
+      return providers.waitForReady({ ...options, timeoutMs: 5000 }).catch(() => providers.snapshot(options));
+    }
+    void load().then(
+      (result) => {
+        if (active) setCatalog(result.entries);
+      },
+      () => {
+        if (active) setCatalog(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [providers, cwd, attempt]);
+  const choices = catalogChoices(catalog ?? [], effective);
+  const loading = catalog === undefined || catalog?.some((p) => p.enabled && p.status === "loading");
   return (
     <>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        {fields.map(([key, label, placeholder]) => (
-          <View key={key} style={{ flexBasis: 142, flexGrow: key === "model" ? 2 : 1 }}>
-            <Field label={label} value={value[key] ?? ""} placeholder={placeholder} onChangeText={(text) => update({ [key]: text })} />
-          </View>
-        ))}
+      <View>
+        {fields.map(([key, label]) => {
+          const options = choices[key];
+          const id = value[key] ?? "";
+          const saved = id && !options.some((o) => o.value === id) ? [{ value: id, label: id }] : [];
+          const fallback = "Inherit / default";
+          return (
+            <SettingsSelect
+              key={key}
+              label={label}
+              value={id}
+              options={[{ value: "", label: fallback }, ...saved, ...options]}
+              disabled={!id && !options.length}
+              onValueChange={(selected) => onChange(selectDefault(value, key, selected, effective))}
+            />
+          );
+        })}
       </View>
+      {(loading || !choices.provider.length) && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: 13 }}>
+            {loading ? "Loading providers…" : catalog === null ? "Could not load providers." : "No providers available."}
+          </Text>
+          {catalog !== undefined && <Button label="Retry" variant="quiet" onPress={() => retry(attempt + 1)} />}
+        </View>
+      )}
       <Field
         label="System prompt"
         multiline
         value={value.prompt ?? ""}
         placeholder="Add instructions for agents…"
-        onChangeText={(prompt) => update({ prompt })}
+        onChangeText={(prompt) => onChange({ ...value, prompt })}
       />
     </>
   );
@@ -139,11 +200,13 @@ function PresetPicker({ kind, records, selected, onSelect, onEdit }: PickerProps
 }
 
 export function PresetEditor({
+  cwd,
   value,
   setValue,
   onCancel,
   onApply,
 }: {
+  cwd: string | undefined;
   value: Preset;
   setValue: (value: Preset) => void;
   onCancel: () => void;
@@ -165,7 +228,7 @@ export function PresetEditor({
       </View>
       <Field label={profile ? "Profile name" : "Template name"} value={value.name} onChangeText={(name) => setValue({ ...value, name })} />
       {profile ? (
-        <AgentFields value={value} update={(patch) => setValue({ ...value, ...patch })} />
+        <AgentFields cwd={cwd} value={value} effective={value} onChange={setValue} />
       ) : (
         <Field
           label="System prompt"

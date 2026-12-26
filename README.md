@@ -40,7 +40,9 @@ Devices on a host share its organization, favorites, visibility, metadata and ag
 
 ## Agent defaults
 
-Open **Edit → Agent defaults** on a project or folder. Enter provider, model and reasoning IDs supported by your host. Profiles can supply defaults and instructions. Templates supply reusable prompts. Check **Effective defaults** to see where each value comes from. Editing a shared profile or template affects every item using it on that host.
+Open **Edit → Agent defaults** on a project or folder. Choose a provider from the host, then pick a model and a reasoning level when supported. The lists follow inherited settings too. Choose **Inherit / default** to clear a local choice. A saved ID stays visible if the host no longer offers it.
+
+Profiles can supply defaults and instructions. Templates supply reusable prompts. Check **Effective defaults** to see where each value comes from. Editing a shared profile or template affects every item using it on that host.
 
 Instructions combine from the outermost parent down through projects and folders. The closest explicit setting wins for each other field. Turn off **Inherit from parent projects and folders** to start a new chain. A move that changes effective settings asks for confirmation. Each project keeps its own key, icon and color.
 
