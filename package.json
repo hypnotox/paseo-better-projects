@@ -34,6 +34,7 @@
     "@types/react": "19.3.4",
     "@types/semver": "^7",
     "esbuild": "0.28.2",
+    "harness-tooling": "https://codeload.github.com/hypnotox/harness-tooling/tar.gz/0cbb3f26aa4a28349e01f28a3c7521926539ac63",
     "knip": "*",
     "react": "19.3.1",
     "react-native": "0.86.3",
