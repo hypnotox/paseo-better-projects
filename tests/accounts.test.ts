@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { accountOptions, registerProjects, subscribeAccounts } from "../client/editor/accounts";
+import { accountOptions, publishPreview, registerProjects, subscribeAccounts } from "../client/editor/accounts";
 import { selectDefault } from "../client/editor/catalog";
 import { applyPreset, editOrganization, openDraft } from "../client/editor/draft";
 import { withAccount } from "../server/hooks";
@@ -10,6 +10,28 @@ const account = { provider: "codex", id: "2" };
 const org = organizationSettings.schema.parse({
   folders: { dev: { name: "Dev", defaults: { provider: "codex", account } } },
   projects: { web: { parent: "f:dev" }, other: { parent: "f:dev", defaults: { provider: "claude" } } },
+});
+
+test("New workspace publishes only inherited account details, with independent cleanup per form", () => {
+  const bridge = Reflect.get(globalThis, Symbol.for("paseo.better-projects.accounts.v1"));
+  const first = publishPreview("one", org, "web");
+  const next = publishPreview("one", org, "other");
+  expect([...bridge.previews.values()]).toEqual([
+    { host: "one", ready: true, provider: "codex", id: "2" },
+    { host: "one", ready: true, provider: "claude" },
+  ]);
+  first();
+  expect([...bridge.previews.values()]).toEqual([{ host: "one", ready: true, provider: "claude" }]);
+  next();
+  const loading = publishPreview("one", undefined, "web");
+  const cleared = publishPreview("two", org, undefined);
+  expect([...bridge.previews.values()]).toEqual([
+    { host: "one", ready: false },
+    { host: "two", ready: true },
+  ]);
+  loading();
+  cleared();
+  expect(bridge.previews.size).toBe(0);
 });
 
 test("inherited slots follow provider boundaries, opt-outs, profiles, and move warnings", () => {

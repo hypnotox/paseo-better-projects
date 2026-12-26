@@ -1,12 +1,22 @@
 import type { PluginClientContribution, PluginSidebarItemProps, PluginSidebarViewController } from "@getpaseo/plugin/client";
-import { useAgents, useWorkspaces } from "@getpaseo/plugin/client";
+import { useAgents, useNewWorkspace, useSettings, useWorkspaces } from "@getpaseo/plugin/client";
 import { SidebarRow, useToast } from "@getpaseo/plugin/client/ui";
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 import { headerCount, needsInput } from "./client/attention";
+import { publishPreview } from "./client/editor/accounts";
 import { publishTree } from "./client/hosts";
 import { Projects, Sidebar } from "./client/Projects";
 import { Tool, UIContext } from "./client/ui";
+import { organizationSettings } from "./shared/model";
+
+function AccountPreview() {
+  const { host, project } = useNewWorkspace();
+  const settings = useSettings(organizationSettings);
+  const org = settings.status === "ready" ? settings.values : undefined;
+  useLayoutEffect(() => publishPreview(host.id, org, project?.id), [host.id, org, project?.id]);
+  return null;
+}
 
 const viewId = "projects";
 function Header({
@@ -65,8 +75,10 @@ const contribute: PluginClientContribution = (client) => {
     Component: (props) => <Header {...props} controller={client.sidebarView} />,
   });
   const unpublish = publishTree(client);
+  const preview = client.addNewWorkspaceItem({ id: "account-preview", Component: AccountPreview });
   return async () => {
     unpublish();
+    await preview();
     await button();
     await sidebar();
     await screen();

@@ -50,6 +50,8 @@ Automatic settings depend on [Paseo's hook and provider capabilities](docs/topic
 
 With [Multi Account](https://github.com/hypnotox/paseo-multi-account#project-defaults-and-handoffs) on the same host, choose **Account** for Claude, Codex or Antigravity. A project, folder or profile stores the provider and account number. Reusing that number for a different login changes future launches. **Automatic** in the composer uses a handoff's account first, then the project choice, then the provider default. An explicit pick for the final provider takes priority. Only enabled accounts qualify.
 
+On **New workspace**, the account chip previews the automatic choice as you switch projects, including inherited defaults. It stays **Automatic** when the provider may change at launch.
+
 ## Development
 
 Use Node.js 22.18+ on a supported LTS line, npm and Bash. The manifest and development SDK target Paseo 0.22.4.

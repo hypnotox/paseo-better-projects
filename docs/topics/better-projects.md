@@ -57,6 +57,8 @@ Resolve settings from the nearest inheritance boundary down to the project. Appl
 
 Multi Account optionally publishes enabled account numbers and names per provider and host through the device-local `paseo.better-projects.accounts.v1` directory. Keep this separate from the public tree. Resolve the closest account for the effective provider. Paseo 0.22.4 runs creation hooks in plugin ID order, so Better Projects can pass a matching `{ provider, id }` in `paseo-better-projects.account` metadata. Multi Account consumes the hint and owns precedence and session metadata. Recheck hook ordering on SDK upgrades.
 
+On New workspace, the setup item reads the selected project and publishes its resolved provider and account number in the same directory. Each mounted form owns its entry until cleanup. Multi Account previews a choice only for a single ready form on the host. The preview never writes draft metadata.
+
 ## Integration checks
 
 Use a disposable home and projects. In 0.22.4 the public SDK lists projects. Native mutations run the CLI against the verified local worker endpoint. Recheck the worker metadata format and process ownership when upgrading. Validate rename and delete against the registered name and path. Deletion requires explicit confirmation and never requests force.

@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { resolveDefaults } from "../../shared/defaults";
+import type { Organization } from "../../shared/model";
 
 // Multi Account publishes enabled slots only. Either client may load first.
 type Choice = { provider: string; id: string; label: string };
@@ -7,11 +9,31 @@ const scope: typeof globalThis & {
   [key]?: {
     accounts: Map<string, readonly Choice[]>;
     projects: Map<string, symbol>;
+    previews?: Map<symbol, { host: string; ready: boolean; provider?: string; id?: string }>;
     listeners: Set<() => void>;
   };
 } = globalThis;
 scope[key] ??= { accounts: new Map(), projects: new Map(), listeners: new Set() };
 const directory = scope[key];
+
+// Each mounted New workspace form owns one entry, including while its settings load.
+export function publishPreview(host: string, org: Organization | undefined, project: string | undefined) {
+  directory.previews ??= new Map();
+  const previews = directory.previews;
+  const owner = Symbol();
+  const defaults = org && project ? resolveDefaults(org, `p:${project}`) : undefined;
+  previews.set(owner, {
+    host,
+    ready: !!org,
+    ...(defaults?.provider && { provider: defaults.provider }),
+    ...(defaults?.account && { id: defaults.account.id }),
+  });
+  for (const notify of directory.listeners) notify();
+  return () => {
+    previews.delete(owner);
+    for (const notify of directory.listeners) notify();
+  };
+}
 
 export function registerProjects(host: string) {
   const owner = Symbol();
