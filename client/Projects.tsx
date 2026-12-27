@@ -1,7 +1,7 @@
-import type { PluginScreenProps, PluginSidebarViewProps } from "@getpaseo/plugin/client";
+import type { PluginHostProps, PluginPopoverProps, PluginScreenProps, PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { awfVersionsDirectory } from "paseo-plugin-core/contracts/awf";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { type ScrollView as NativeScrollView, View } from "react-native";
 import { useActions } from "./actions";
 import { awfFilter } from "./awf";
@@ -11,10 +11,11 @@ import { Toggle } from "./editor/Toggle";
 import { Sessions } from "./Sessions";
 import { Tree } from "./Tree";
 import { Button, Hit, Label, Notice, row, Title, Tool, UIContext, useUI, wrap } from "./ui";
+import { WorkspaceMenu } from "./WorkspaceMenu";
 
 export const viewId = "projects";
 type SidebarProps = PluginSidebarViewProps & Pick<PluginScreenProps, "openScreen">;
-interface SurfaceProps {
+interface BrowserProps {
   data: DataState;
   screen?: PluginScreenProps;
   sidebar?: SidebarProps;
@@ -24,18 +25,39 @@ export function Projects(props: PluginScreenProps) {
   const providers = useSyncExternalStore(directory.subscribe, directory.read);
   return (
     <Data providers={providers} key={props.host.id} selectedHost={props.host.id}>
-      {(data) => <Surface data={data} screen={props} />}
+      {(data) => (
+        <Surface data={data} shell={props}>
+          <Browser data={data} screen={props} />
+        </Surface>
+      )}
     </Data>
   );
 }
 export function Sidebar(props: SidebarProps) {
-  return <Data>{(data) => <Surface data={data} sidebar={props} />}</Data>;
+  return (
+    <Data>
+      {(data) => (
+        <Surface data={data} shell={props}>
+          <Browser data={data} sidebar={props} />
+        </Surface>
+      )}
+    </Data>
+  );
 }
-function Surface(props: SurfaceProps) {
-  const shell = props.screen ?? props.sidebar;
-  const { device, settings } = props.data;
+export function WorkspacePicker(props: PluginPopoverProps) {
+  return (
+    <Data key={props.host.id} selectedHost={props.host.id}>
+      {(data) => (
+        <Surface data={data} shell={props}>
+          <WorkspaceMenu data={data} close={props.close} />
+        </Surface>
+      )}
+    </Data>
+  );
+}
+function Surface({ data, shell, children }: { data: DataState; shell: Pick<PluginHostProps, "theme" | "layout">; children: ReactNode }) {
+  const { device, settings } = data;
   const prefs = device.status === "ready" ? device.values : null;
-  if (!shell) return null;
   return (
     <UIContext.Provider
       value={{ colors: shell.theme.colors, compact: shell.layout.compact, dense: prefs?.dense ?? false, showKeys: prefs?.showKeys ?? true }}
@@ -50,12 +72,12 @@ function Surface(props: SurfaceProps) {
           <Button label="Retry" onPress={() => void settings.reload()} />
         </View>
       ) : (
-        <Browser {...props} />
+        children
       )}
     </UIContext.Provider>
   );
 }
-function Browser({ data, screen, sidebar }: SurfaceProps) {
+function Browser({ data, screen, sidebar }: BrowserProps) {
   const { colors: c, compact } = useUI();
   const [selected, setSelected] = useState<string[] | null>(null);
   const [query, setQuery] = useState("");

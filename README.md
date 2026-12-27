@@ -21,6 +21,7 @@ For project creation, renaming and deletion, the daemon needs the matching `pase
 
 ## Organize projects
 
+- Choose **New workspace** at the top of either sidebar. Search or browse visible projects in their saved folder and sort order, then choose a project to open Paseo’s workspace form. To put the button below **Tasks**, open **Settings → Sidebar → Header** and use the down arrow beside **New workspace**.
 - Install [AWF](https://github.com/hypnotox/paseo-awf) 0.3.0 or later on each host you want to check and allow it in the app. **Projects** shows version badges and an **AWF adopters** filter. Only projects with a confirmed version match. **AWF ?** marks an invalid or unreadable version. Hosts without AWF supply no badges and are skipped by the filter. Reopen the page to refresh versions after an upgrade.
 - Choose **Add project** to register an existing directory by absolute path. Open a project to see recent activity, workspaces, worktrees, agents and requests. Start an agent or worktree from there, or open a terminal in a workspace.
 - Under **Edit → General**, set an icon, color and project key. With key `PBP`, active titled workspaces are prefixed in Paseo as `PBP - Design sidebar`, so both Better Projects and the Default sidebar show the same name. Changing or clearing the key updates existing active titles automatically.

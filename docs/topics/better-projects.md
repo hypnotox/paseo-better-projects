@@ -1,7 +1,7 @@
 ---
 type: Project Topic
 title: Better Projects
-description: Host ownership, tree ordering, settings revisions, agent hooks and verification of the two Paseo surfaces.
+description: Host ownership, tree ordering, settings revisions, agent hooks and verification of the Paseo surfaces.
 paths:
   - 'index.client.tsx'
   - 'index.server.ts'
@@ -14,11 +14,11 @@ paths:
 
 # Better Projects
 
-Keep the Projects screen and the optional sidebar consistent while leaving Paseo's Default list independent. The [README](../../README.md) covers installation and user controls.
+Keep the Projects screen, New workspace picker and optional sidebar consistent while leaving Paseo's Default list independent. The [README](../../README.md) covers installation and user controls.
 
 ## Host ownership
 
-The screen uses Paseo's selected installation. The sidebar asks its server for its identity. Group project, workspace and agent snapshots by host before joining local IDs. Collection hooks update membership, while member hooks track renames, activity and pending requests. A pending workspace indicator can arrive before its agent. Prefer direct agent links and count the workspace only when no waiting agent is available.
+The screen and header picker use Paseo's selected installation. The sidebar view asks its server for its identity. Group project, workspace and agent snapshots by host before joining local IDs. Collection hooks update membership, while member hooks track renames, activity and pending requests. A pending workspace indicator can arrive before its agent. Prefer direct agent links and count the workspace only when no waiting agent is available.
 
 Each installation owns a versioned organization in host settings. Device settings hold display choices and separate disclosure states by surface and host. Check the revision when saving an edit or Undo. A native rename or deletion and a settings write are separate operations. Report partial success so the user can refresh before acting again.
 
@@ -45,6 +45,8 @@ Paseo 0.22.4 applies a generated title only if the workspace is still untitled o
 Hidden projects stay in the management screen. The sidebar derives active sessions and pending requests from host-qualified snapshots independently of tree visibility. The sessions pane scrolls separately, so clip tree drops to the project pane's viewport.
 
 Sidebar project clicks open the installation's Projects screen with the target server and project IDs in its params. Preserve the installation's edit scope when viewing a peer. Paseo's sidebar `openProject` opens the new workspace form. Keep it on the **+** button. Within the Projects page, keep detail selection local so going back preserves search and filters.
+
+The **New workspace** header picker shows the sidebar tree fully expanded for online hosts, omitting empty folders. Open the native form with `paseo.projects.ref(project.ref).open()` so the target includes the host. Paseo owns header order on each device.
 
 ## Agent lifecycle
 

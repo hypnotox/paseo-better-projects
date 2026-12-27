@@ -1,12 +1,12 @@
 import type { PluginClientContribution, PluginSidebarItemProps, PluginSidebarViewController } from "@getpaseo/plugin/client";
 import { useAgents, useNewWorkspace, useSettings, useWorkspaces } from "@getpaseo/plugin/client";
-import { SidebarRow, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, SidebarRow, useToast } from "@getpaseo/plugin/client/ui";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 import { headerCount, needsInput } from "./client/attention";
 import { publishPreview } from "./client/editor/accounts";
 import { publishTree } from "./client/hosts";
-import { Projects, Sidebar, viewId } from "./client/Projects";
+import { Projects, Sidebar, viewId, WorkspacePicker } from "./client/Projects";
 import { Tool, UIContext } from "./client/ui";
 import { organizationSettings } from "./shared/model";
 
@@ -64,6 +64,16 @@ function Header({
   );
 }
 
+function NewWorkspace({ openPopover, theme }: PluginSidebarItemProps) {
+  return (
+    <SidebarRow
+      icon="SquarePlus"
+      onPress={() => openPopover(WorkspacePicker)}
+      trailing={<Icon name="ChevronDown" size={15} color={theme.colors.foregroundMuted} />}
+    />
+  );
+}
+
 const contribute: PluginClientContribution = (client) => {
   const screen = client.addScreen({ id: viewId, title: "Better Projects", Component: Projects });
   const sidebar = client.addSidebarView({
@@ -78,11 +88,13 @@ const contribute: PluginClientContribution = (client) => {
     // biome-ignore lint/correctness/noComponentHookFactories: created once at installation, scoped to this host’s controller.
     Component: (props) => <Header {...props} controller={client.sidebarView} />,
   });
+  const workspace = client.addSidebarHeaderItem({ id: "new-workspace", title: "New workspace", Component: NewWorkspace });
   const unpublish = publishTree(client);
   const preview = client.addNewWorkspaceItem({ id: "account-preview", Component: AccountPreview });
   return async () => {
     unpublish();
     await preview();
+    await workspace();
     await button();
     await sidebar();
     await screen();

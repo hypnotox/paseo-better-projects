@@ -136,3 +136,19 @@ export function visibleItems(lib: Library, parent: string, sidebar: boolean): st
   if (!sidebar) return items;
   return items.flatMap((item) => (lib.hidden(item) ? visibleItems(lib, item, true) : [item]));
 }
+
+export function workspaceRows(lib: Library, query: string) {
+  const matches = lib.search(query)?.items;
+  const rows: { item: string; depth: number }[] = [];
+  function visit(parent: string, depth: number) {
+    for (const item of visibleItems(lib, parent, true)) {
+      if (matches && !matches.has(item)) continue;
+      const end = rows.push({ item, depth });
+      visit(item, depth + 1);
+      // Folders are headings only. Omit those with no selectable descendants.
+      if (rows.length === end && !lib.lookup.has(item)) rows.pop();
+    }
+  }
+  visit("", 0);
+  return rows;
+}

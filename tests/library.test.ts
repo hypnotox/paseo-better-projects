@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { needsInput } from "../client/attention";
-import { buildLibrary, visibleItems } from "../client/library";
+import { buildLibrary, visibleItems, workspaceRows } from "../client/library";
 import { organizationSettings } from "../shared/model";
 import { move, setSort } from "../shared/tree";
 
@@ -114,6 +114,23 @@ test("hidden and missing parents don't strand visible children or change their s
     expect(lib.canDrop("p:new", "p:2", "before", true)).toBe(false);
     expect(lib.canDrop("p:new", "p:2", "before", false)).toBe(registered.length === 2);
   }
+});
+
+test("New workspace keeps folder order, promotes visible children and skips empty groups", () => {
+  const nested = organizationSettings.schema.parse({
+    folders: { dev: { name: "Development", sort: "manual", order: ["p:3", "p:1"] }, empty: { name: "Empty" } },
+    projects: { ...org.projects, "2": { parent: "p:1", key: "GIS" }, "3": { parent: "f:dev" } },
+  });
+  const child = { ...project, displayName: "Maps", ref: { ...project.ref, id: "2" } };
+  const other = { ...project, displayName: "Zenith", ref: { ...project.ref, id: "3" } };
+  const lib = buildLibrary("one", nested, [project, child, other], [], []);
+  expect(workspaceRows(lib, "")).toEqual([
+    { item: "f:dev", depth: 0 },
+    { item: "p:3", depth: 1 },
+    { item: "p:2", depth: 1 },
+  ]);
+  expect(workspaceRows(lib, "gis").map((row) => row.item)).toEqual(["f:dev", "p:2"]);
+  expect(workspaceRows(lib, "missing")).toEqual([]);
 });
 
 test("Move to offers registered projects with no settings, omitting the selected subtree", () => {
